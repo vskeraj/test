@@ -1,11 +1,11 @@
-import mongoose from "mongoose";
+import mongoose, { type InferSchemaType, type Model } from "mongoose";
 
 const OrderItemSchema = new mongoose.Schema(
   {
     productId: { type: String },
     title: { type: String, required: true },
-    price: { type: Number, required: true },
-    quantity: { type: Number, required: true, default: 1 },
+    price: { type: Number, required: true, min: 0 },
+    quantity: { type: Number, required: true, min: 1, default: 1 },
   },
   { _id: false }
 );
@@ -14,7 +14,7 @@ const OrderSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     items: { type: [OrderItemSchema], default: [] },
-    total_amount: { type: Number, required: true },
+    total_amount: { type: Number, required: true, min: 0 },
     status: {
       type: String,
       enum: ["pending", "shipped", "delivered"],
@@ -27,14 +27,16 @@ const OrderSchema = new mongoose.Schema(
       default: "unpaid",
     },
     stripePaymentIntentId: { type: String },
+    inventoryDeducted: { type: Boolean, default: false },
+    stockConflict: { type: Boolean, default: false },
   },
   {
     timestamps: true,
     toJSON: {
       virtuals: true,
-      transform(_doc, ret: Record<string, any>) {
-        ret.id = ret._id?.toString();
-        ret.userId = ret.userId?.toString();
+      transform(_doc, ret: Record<string, unknown>) {
+        ret.id = (ret._id as mongoose.Types.ObjectId | undefined)?.toString();
+        ret.userId = (ret.userId as mongoose.Types.ObjectId | undefined)?.toString();
         delete ret._id;
         delete ret.__v;
         return ret;
@@ -43,5 +45,10 @@ const OrderSchema = new mongoose.Schema(
   }
 );
 
-export default (mongoose.models.Order as mongoose.Model<any>) ||
-  mongoose.model("Order", OrderSchema);
+OrderSchema.index({ userId: 1, createdAt: -1 });
+OrderSchema.index({ stripePaymentIntentId: 1 }, { sparse: true });
+
+export type OrderDoc = InferSchemaType<typeof OrderSchema>;
+
+export default (mongoose.models.Order as Model<OrderDoc>) ||
+  mongoose.model<OrderDoc>("Order", OrderSchema);

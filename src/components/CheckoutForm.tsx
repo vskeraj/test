@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { useStripe, useElements, PaymentElement } from "@stripe/react-stripe-js";
 import { useRouter } from "next/router";
-import { useCart } from "@/context/CartContext";
 import { Lock } from "lucide-react";
 
 const CheckoutForm = ({ amount }: { amount: number }) => {
   const stripe = useStripe();
   const elements = useElements();
   const router = useRouter();
-  const { clearCart } = useCart();
   const [error, setError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
 
@@ -34,8 +32,9 @@ const CheckoutForm = ({ amount }: { amount: number }) => {
     }
 
     if (paymentIntent && paymentIntent.status === "succeeded") {
-      clearCart();
-      router.push("/checkout/success?redirect_status=succeeded");
+      router.push(
+        `/checkout/success?payment_intent=${encodeURIComponent(paymentIntent.id)}&redirect_status=succeeded`
+      );
     } else {
       setProcessing(false);
     }

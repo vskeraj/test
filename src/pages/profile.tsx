@@ -19,7 +19,7 @@ const Profile = () => {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const currentName = (user as any)?.name || "";
+  const currentName = user?.name || "";
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<ProfileForm>({
     resolver: zodResolver(profileSchema),

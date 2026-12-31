@@ -97,7 +97,7 @@ const Index = ({ initialBooks }: { initialBooks: BookDB[] }) => {
 export async function getStaticProps() {
   try {
     await dbConnect();
-    const docs = await (Product as any).find({});
+    const docs = await Product.find({});
     const initialBooks = JSON.parse(JSON.stringify(docs));
     return { props: { initialBooks }, revalidate: 60 };
   } catch {

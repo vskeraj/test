@@ -47,7 +47,10 @@ const BookCard = ({ book }: { book: BookDB }) => {
             </button>
             <button
               onClick={() => addToCart(book)}
-              className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+              disabled={book.stock <= 0}
+              aria-label={book.stock <= 0 ? "Out of stock" : "Add to cart"}
+              title={book.stock <= 0 ? "Out of stock" : "Add to cart"}
+              className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors disabled:opacity-40 disabled:pointer-events-none"
             >
               <ShoppingCart className="h-4 w-4" />
             </button>

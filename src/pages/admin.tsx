@@ -1,13 +1,11 @@
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Trash2, Edit2, Plus, X, Loader2, Mail, Check, MailOpen } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useAuth } from "@/context/AuthContext";
 import type { BookDB } from "@/hooks/useBooks";
 
 const bookSchema = z.object({
@@ -33,17 +31,26 @@ interface ContactMessage {
   createdAt: string;
 }
 
+async function readApiError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    return body?.error || body?.message || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 const AdminPanel = () => {
-  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
 
   const { data: books, isLoading } = useQuery({
     queryKey: ["admin-books"],
     queryFn: async () => {
       const res = await fetch("/api/products");
-      if (!res.ok) throw new Error("Failed to load inventory");
+      if (!res.ok) throw new Error(await readApiError(res, "Failed to load inventory"));
       return (await res.json()) as BookDB[];
     },
   });
@@ -52,10 +59,15 @@ const AdminPanel = () => {
     queryKey: ["admin-messages"],
     queryFn: async () => {
       const res = await fetch("/api/contact");
-      if (!res.ok) throw new Error("Failed to load messages");
+      if (!res.ok) throw new Error(await readApiError(res, "Failed to load messages"));
       return (await res.json()) as ContactMessage[];
     },
   });
+
+  const invalidateBooks = () => {
+    queryClient.invalidateQueries({ queryKey: ["admin-books"] });
+    queryClient.invalidateQueries({ queryKey: ["books"] });
+  };
 
   const markReadMutation = useMutation({
     mutationFn: async ({ id, read }: { id: string; read: boolean }) => {
@@ -64,25 +76,37 @@ const AdminPanel = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ read }),
       });
-      if (!res.ok) throw new Error("Failed to update message");
+      if (!res.ok) throw new Error(await readApiError(res, "Failed to update message"));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin-messages"] }),
+    onSuccess: () => {
+      setMutationError(null);
+      queryClient.invalidateQueries({ queryKey: ["admin-messages"] });
+    },
+    onError: (err: Error) => setMutationError(err.message),
   });
 
   const deleteMessageMutation = useMutation({
     mutationFn: async (id: string) => {
       const res = await fetch(`/api/contact/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete message");
+      if (!res.ok) throw new Error(await readApiError(res, "Failed to delete message"));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin-messages"] }),
+    onSuccess: () => {
+      setMutationError(null);
+      queryClient.invalidateQueries({ queryKey: ["admin-messages"] });
+    },
+    onError: (err: Error) => setMutationError(err.message),
   });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete volume");
+      if (!res.ok) throw new Error(await readApiError(res, "Failed to delete volume"));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin-books"] }),
+    onSuccess: () => {
+      setMutationError(null);
+      invalidateBooks();
+    },
+    onError: (err: Error) => setMutationError(err.message),
   });
 
   const createMutation = useMutation({
@@ -92,13 +116,15 @@ const AdminPanel = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
       });
-      if (!res.ok) throw new Error("Failed to add volume");
+      if (!res.ok) throw new Error(await readApiError(res, "Failed to add volume"));
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-books"] });
+      setMutationError(null);
+      invalidateBooks();
       setShowAdd(false);
       reset();
     },
+    onError: (err: Error) => setMutationError(err.message),
   });
 
   const updateMutation = useMutation({
@@ -108,13 +134,16 @@ const AdminPanel = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      if (!res.ok) throw new Error("Failed to update volume");
+      if (!res.ok) throw new Error(await readApiError(res, "Failed to update volume"));
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-books"] });
+      setMutationError(null);
+      invalidateBooks();
       setEditingId(null);
+      setShowAdd(false);
       reset();
     },
+    onError: (err: Error) => setMutationError(err.message),
   });
 
   const { register, handleSubmit, formState: { errors }, reset, setValue } = useForm<BookForm>({
@@ -122,6 +151,7 @@ const AdminPanel = () => {
   });
 
   const startEdit = (book: BookDB) => {
+    setMutationError(null);
     setEditingId(book.id);
     setShowAdd(true);
     setValue("title", book.title);
@@ -130,11 +160,12 @@ const AdminPanel = () => {
     setValue("category", book.category);
     setValue("description", book.description || "");
     setValue("stock", book.stock);
-    setValue("pages", book.pages || 0);
-    setValue("year", book.year || 2024);
+    setValue("pages", book.pages ?? 0);
+    setValue("year", book.year ?? 2024);
   };
 
   const onSubmit = (data: BookForm) => {
+    setMutationError(null);
     if (editingId) {
       updateMutation.mutate({ id: editingId, data });
     } else {
@@ -162,6 +193,15 @@ const AdminPanel = () => {
             {showAdd ? "Cancel" : "Add Book"}
           </button>
         </div>
+
+        {mutationError && (
+          <div className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <span>{mutationError}</span>
+            <button onClick={() => setMutationError(null)} aria-label="Dismiss error" className="p-1 hover:opacity-80">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {showAdd && (
           <form onSubmit={handleSubmit(onSubmit)} className="p-6 rounded-2xl bg-card card-surface mb-8">

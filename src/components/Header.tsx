@@ -60,16 +60,14 @@ const Header = () => {
           <Link href="/search" className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
             <Search className="h-5 w-5" />
           </Link>
-          {user && (
-            <Link href="/favorites" className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-              <Heart className="h-5 w-5" />
-              {favorites.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
-                  {favorites.length}
-                </span>
-              )}
-            </Link>
-          )}
+          <Link href="/favorites" className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+            <Heart className="h-5 w-5" />
+            {favorites.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                {favorites.length}
+              </span>
+            )}
+          </Link>
           <Link href="/cart" className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
             <ShoppingCart className="h-5 w-5" />
             {cartCount > 0 && (

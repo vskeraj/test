@@ -1,7 +1,6 @@
 {
   "compilerOptions": {
     "allowJs": true,
-    "noImplicitAny": false,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "paths": {
@@ -10,13 +9,12 @@
       ]
     },
     "skipLibCheck": true,
-    "strictNullChecks": false,
     "lib": [
       "dom",
       "dom.iterable",
       "esnext"
     ],
-    "strict": false,
+    "strict": true,
     "noEmit": true,
     "incremental": true,
     "module": "esnext",

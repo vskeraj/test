@@ -1,8 +1,8 @@
 import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
 
-// Server-side route protection by role. Runs before the protected pages render.
-// Client-side ProtectedRoute/AdminRoute components remain as defense in depth.
+// Server-side route protection by role. Runs before protected pages render.
+// Guests retain access to /cart and /favorites; /checkout requires authentication.
 export default withAuth(
   function middleware(req) {
     const { token } = req.nextauth;
@@ -25,5 +25,5 @@ export default withAuth(
 );
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/profile/:path*", "/cart/:path*", "/favorites/:path*", "/admin/:path*"],
+  matcher: ["/dashboard/:path*", "/profile/:path*", "/checkout/:path*", "/admin/:path*"],
 };

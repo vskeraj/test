@@ -83,8 +83,12 @@ const ProductDetails = ({ initialBook }: { initialBook: BookDB }) => {
             </div>
 
             <div className="flex gap-3">
-              <button onClick={() => addToCart(book)} className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98]">
-                <ShoppingCart className="h-4 w-4" /> Add to Cart
+              <button
+                onClick={() => addToCart(book)}
+                disabled={book.stock <= 0}
+                className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
+              >
+                <ShoppingCart className="h-4 w-4" /> {book.stock <= 0 ? "Out of Stock" : "Add to Cart"}
               </button>
               <button onClick={() => toggleFavorite(book.id)} className={`p-3 rounded-lg border transition-all active:scale-[0.98] ${isFavorite(book.id) ? "border-red-400/30 bg-red-400/10 text-red-400" : "border-border text-muted-foreground hover:text-foreground hover:border-primary/30"}`}>
                 <Heart className={`h-5 w-5 ${isFavorite(book.id) ? "fill-current" : ""}`} />
@@ -107,8 +111,8 @@ import Product from "@/models/Product";
 export const getStaticPaths: GetStaticPaths = async () => {
   try {
     await dbConnect();
-    const docs = await (Product as any).find({}, "_id");
-    const paths = docs.map((d: any) => ({ params: { id: d._id.toString() } }));
+    const docs = await Product.find({}, "_id");
+    const paths = docs.map((d) => ({ params: { id: d._id.toString() } }));
     return { paths, fallback: "blocking" };
   } catch {
     // DB unavailable at build time — generate every page on first request via ISR.
@@ -124,7 +128,7 @@ export const getStaticProps: GetStaticProps = async ({ params }) => {
   }
   try {
     await dbConnect();
-    const doc = await (Product as any).findById(id);
+    const doc = await Product.findById(id);
     if (!doc) {
       return { notFound: true, revalidate: 60 };
     }

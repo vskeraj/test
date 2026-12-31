@@ -3,12 +3,12 @@ import Footer from "@/components/Footer";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import Link from 'next/link';
-import { useRouter } from 'next/router';
+import Link from "next/link";
+import { useRouter } from "next/router";
 import { Flame } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import OAuthButtons from "@/components/OAuthButtons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const registerSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(100),
@@ -22,17 +22,19 @@ type RegisterForm = z.infer<typeof registerSchema>;
 const Register = () => {
   const { signUp, user } = useAuth();
   const router = useRouter();
-  const navigate = router.push;
   const [authError, setAuthError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
   });
 
-  if (user) {
-    navigate("/dashboard");
-    return null;
-  }
+  useEffect(() => {
+    if (user) {
+      router.replace("/dashboard");
+    }
+  }, [user, router]);
+
+  if (user) return null;
 
   const onSubmit = async (data: RegisterForm) => {
     setAuthError(null);
@@ -57,9 +59,9 @@ const Register = () => {
 
           {success ? (
             <div className="p-6 rounded-2xl bg-card card-surface text-center">
-              <h2 className="font-display text-lg text-foreground mb-2">Check your email!</h2>
-              <p className="text-sm text-muted-foreground mb-4">We've sent a confirmation link to your email address.</p>
-              <Link href="/login" className="text-sm text-primary hover:underline">Back to Sign In</Link>
+              <h2 className="font-display text-lg text-foreground mb-2">Account created!</h2>
+              <p className="text-sm text-muted-foreground mb-4">Your Firefly account is ready. Sign in to start exploring and saving books.</p>
+              <Link href="/login" className="text-sm text-primary hover:underline">Go to Sign In</Link>
             </div>
           ) : (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

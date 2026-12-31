@@ -1,4 +1,4 @@
-# Welcome to our project
+# Firefly Library
 
 A full-stack online bookstore built with **Next.js (Pages Router)**, **MongoDB/Mongoose**,
 **NextAuth**, and **Tailwind CSS**. Users can browse a curated catalog of books, search and
@@ -25,9 +25,10 @@ Administrators get a dedicated panel to manage inventory.
   Profile) with inline error and success messages. The Contact form persists submissions to
   MongoDB (`POST /api/contact`) for admins to review.
 - **State management** with React Context (`CartContext`, `AuthContext`), `useState`/
-  `useEffect`, and custom hooks (`useBooks`, `useBook`, `useIsMobile`).
+  `useEffect`, and custom hooks (`useBooks`, `useBook`).
 - **Responsive UI** with Tailwind CSS (mobile / tablet / desktop) and shadcn/ui components.
-- **Tests** with Vitest + React Testing Library (component + API route tests).
+- **Tests** with Vitest + React Testing Library (component + API route tests) and Playwright
+  end-to-end tests (`e2e/`) for authentication, authorization, and the checkout flow.
 
 ## 🧱 Tech Stack
 
@@ -72,9 +73,11 @@ built-in catalog (`src/data/books.ts`) if the collection is empty.
 | `npm run dev` | Start the development server |
 | `npm run build` | Production build |
 | `npm start` | Run the production build |
-| `npm run lint` | Lint the project |
-| `npm test` | Run the Vitest test suite |
-| `npm run test:watch` | Run tests in watch mode |
+| `npm run lint` | Lint the project (ESLint) |
+| `npm run lint:fix` | Lint and auto-fix |
+| `npm test` | Run the Vitest unit/API test suite |
+| `npm run test:watch` | Run unit tests in watch mode |
+| `npm run test:e2e` | Run the Playwright end-to-end tests |
 
 ## 🔐 Environment Variables
 
@@ -86,6 +89,8 @@ built-in catalog (`src/data/books.ts`) if the collection is empty.
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optional | Google OAuth login |
 | `FACEBOOK_CLIENT_ID` / `FACEBOOK_CLIENT_SECRET` | optional | Facebook OAuth login |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM` | optional | SMTP for password-reset emails. If unset, reset links are logged to the server console. |
+| `STRIPE_SECRET_KEY` / `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | for checkout | Stripe test keys (see [Payments](#payments-stripe)) |
+| `STRIPE_WEBHOOK_SECRET` | for checkout | Stripe webhook signing secret |
 
 To make a user an admin, set their `role` field to `"admin"` in the `users` collection.
 
@@ -147,24 +152,46 @@ shows a Paid / Payment pending badge.
 src/
 ├── components/        # Reusable UI (Header, Footer, BookCard, shadcn/ui, ...)
 ├── context/           # CartContext, AuthContext
-├── hooks/             # useBooks, useBook, useIsMobile
-├── lib/               # mongodb connection helper
-├── models/            # Mongoose models: User, Product, Favorite, Order, Message
+├── hooks/             # useBooks, useBook
+├── lib/               # Server/infra + shared logic: mongodb, stripe, mailer, auth,
+│                      #   rateLimit, checkout, validators, apiResponse, utils (cn)
+├── models/            # Mongoose models: User, Product, Favorite, Order, Message, StripeEvent
 ├── pages/             # Routes + API routes
-│   └── api/           # products, orders, favorites, contact, auth (NextAuth + signup)
-├── data/              # Seed catalog
-└── test/              # Test setup
-middleware.ts          # Role-based route protection
+│   └── api/           # products, orders, favorites, contact, profile, checkout, stripe, auth
+├── data/              # Seed catalog + categories
+├── types/             # Ambient type augmentations (NextAuth session/JWT)
+├── middleware.ts      # Role-based route protection
+└── test/              # Vitest: api/, components/, context/, setup.ts
+e2e/                   # Playwright end-to-end specs
 ```
+
+### Architecture & conventions
+
+- **Layered, not feature-foldered** — appropriate for the project's size. Dependency flow is
+  one-directional: `pages` (routing/HTTP) → `lib` (logic/infra) → `models` (persistence).
+- **API handlers** stay focused on HTTP concerns; shared domain logic lives in `lib/`
+  (e.g. `checkout.ts` owns the atomic paid-order/inventory transition used by both the
+  webhook and payment verification).
+- **Auth** is enforced through `requireAuth` / `requireAdmin` (`lib/auth.ts`) in every
+  protected API route; pages use middleware (redirects) and `getServerSideProps`.
+- **API error responses** use a single shape — `{ error: string }` — via `lib/apiResponse.ts`
+  (`methodNotAllowed`). Success responses return their data payload.
+- **Validation** uses `zod` schemas in `lib/validators.ts`, mirrored by client form schemas.
+- **Types** come from Mongoose `InferSchemaType`; `tsconfig` runs in `strict` mode.
 
 ## 🧪 Testing
 
 ```bash
-npm test
+npm test          # Vitest unit + API route tests
+npm run test:e2e  # Playwright end-to-end tests
 ```
 
-Includes 3 component tests (`Button`, `Footer`, `BookCard`) and 2 API route tests
-(`GET /api/products`, `POST /api/orders`).
+- **Unit/API** (`src/test/`): component tests (`Button`, `Footer`, `BookCard`, `CartContext`)
+  and API route tests (`products`, `orders`, `checkout`, `auth`, `favorites`, `contact`).
+- **End-to-end** (`e2e/`): authentication, authorization/route protection, and the checkout
+  gate. The full authenticated payment flow is included but auto-skips unless a seeded
+  database, a test user (`E2E_USER_EMAIL` / `E2E_USER_PASSWORD`), and Stripe test keys are
+  present. Playwright boots the dev server automatically.
 
 ## ☁️ Deployment (Vercel)
 

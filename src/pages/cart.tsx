@@ -49,7 +49,13 @@ const Cart = () => {
                   <div className="flex items-center gap-2">
                     <button onClick={() => updateQuantity(book.id, quantity - 1)} className="p-1 rounded bg-muted text-foreground hover:bg-primary/10 hover:text-primary transition-colors"><Minus className="h-3 w-3" /></button>
                     <span className="text-sm tabular-nums w-6 text-center text-foreground">{quantity}</span>
-                    <button onClick={() => updateQuantity(book.id, quantity + 1)} className="p-1 rounded bg-muted text-foreground hover:bg-primary/10 hover:text-primary transition-colors"><Plus className="h-3 w-3" /></button>
+                    <button
+                      onClick={() => updateQuantity(book.id, quantity + 1)}
+                      disabled={quantity >= book.stock}
+                      className="p-1 rounded bg-muted text-foreground hover:bg-primary/10 hover:text-primary transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
                   </div>
                 </div>
               </div>

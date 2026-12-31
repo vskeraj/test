@@ -5,22 +5,35 @@ import { useBooks } from "@/hooks/useBooks";
 import type { BookDB } from "@/hooks/useBooks";
 import { categories } from "@/data/books";
 import { useState } from "react";
-import { useRouter } from 'next/router';
+import { useRouter } from "next/router";
 import { Search, Loader2 } from "lucide-react";
 import dbConnect from "@/lib/mongodb";
 import Product from "@/models/Product";
 
 const Products = ({ initialBooks }: { initialBooks: BookDB[] }) => {
   const router = useRouter();
-  const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-  const setSearchParams = (p) => { const url = new URL(window.location.href); Object.keys(p).forEach(key => url.searchParams.set(key, p[key])); router.push(url.pathname + url.search); };
-  const activeCategory = searchParams.get("category") || "All";
+  const activeCategory =
+    typeof router.query.category === "string" && router.query.category.length > 0
+      ? router.query.category
+      : "All";
   const [search, setSearch] = useState("");
   const { data: books, isLoading } = useBooks(undefined, initialBooks);
 
+  const setCategory = (cat: string) => {
+    const nextQuery = { ...router.query };
+    if (cat === "All") {
+      delete nextQuery.category;
+    } else {
+      nextQuery.category = cat;
+    }
+    router.push({ pathname: "/products", query: nextQuery }, undefined, { shallow: true });
+  };
+
   const filtered = (books ?? []).filter((b) => {
     const matchCat = activeCategory === "All" || b.category === activeCategory;
-    const matchSearch = b.title.toLowerCase().includes(search.toLowerCase()) || b.author.toLowerCase().includes(search.toLowerCase());
+    const matchSearch =
+      b.title.toLowerCase().includes(search.toLowerCase()) ||
+      b.author.toLowerCase().includes(search.toLowerCase());
     return matchCat && matchSearch;
   });
 
@@ -34,11 +47,27 @@ const Products = ({ initialBooks }: { initialBooks: BookDB[] }) => {
         <div className="flex flex-col md:flex-row gap-4 mb-8">
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input type="text" placeholder="Search by title or author..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50" />
+            <input
+              type="text"
+              placeholder="Search by title or author..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+            />
           </div>
           <div className="flex flex-wrap gap-2">
             {["All", ...categories].map((cat) => (
-              <button key={cat} onClick={() => setSearchParams(cat === "All" ? {} : { category: cat })} className={`px-4 py-2 rounded-full text-xs font-medium transition-all ${activeCategory === cat ? "bg-primary text-primary-foreground" : "bg-card border border-border text-muted-foreground hover:text-foreground hover:border-primary/30"}`}>{cat}</button>
+              <button
+                key={cat}
+                onClick={() => setCategory(cat)}
+                className={`px-4 py-2 rounded-full text-xs font-medium transition-all ${
+                  activeCategory === cat
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card border border-border text-muted-foreground hover:text-foreground hover:border-primary/30"
+                }`}
+              >
+                {cat}
+              </button>
             ))}
           </div>
         </div>
@@ -63,7 +92,7 @@ const Products = ({ initialBooks }: { initialBooks: BookDB[] }) => {
 export async function getStaticProps() {
   try {
     await dbConnect();
-    const docs = await (Product as any).find({});
+    const docs = await Product.find({});
     const initialBooks = JSON.parse(JSON.stringify(docs));
     return { props: { initialBooks }, revalidate: 60 };
   } catch {

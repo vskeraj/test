@@ -11,7 +11,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    // Don't scan Next.js build output for tests.
-    exclude: [...configDefaults.exclude, ".next/**"],
+    // Don't scan Next.js build output or Playwright E2E specs (run via `playwright test`).
+    exclude: [...configDefaults.exclude, ".next/**", "e2e/**"],
   },
 });

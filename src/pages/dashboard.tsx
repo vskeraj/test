@@ -12,6 +12,9 @@ import Order from "@/models/Order";
 import Favorite from "@/models/Favorite";
 
 interface OrderItem {
+  productId?: string;
+  title?: string;
+  price?: number;
   quantity: number;
 }
 
@@ -26,8 +29,9 @@ interface OrderDTO {
 
 const Dashboard = ({ orders, favoritesCount }: { orders: OrderDTO[]; favoritesCount: number }) => {
   const { user } = useAuth();
-  const totalSpent = orders.reduce((s, o) => s + Number(o.total_amount), 0);
-  const booksOwned = orders.reduce(
+  const paidOrders = orders.filter((o) => o.paymentStatus === "paid");
+  const totalSpent = paidOrders.reduce((s, o) => s + Number(o.total_amount), 0);
+  const booksOwned = paidOrders.reduce(
     (s, o) => s + (o.items?.reduce((n, i) => n + (Number(i.quantity) || 0), 0) ?? 0),
     0
   );
@@ -41,10 +45,10 @@ const Dashboard = ({ orders, favoritesCount }: { orders: OrderDTO[]; favoritesCo
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
           {[
-            { icon: BookOpen, label: "Books Owned", value: booksOwned, change: "From your orders" },
-            { icon: ShoppingBag, label: "Orders", value: orders.length, change: "All time" },
+            { icon: BookOpen, label: "Books Owned", value: booksOwned, change: "From paid orders" },
+            { icon: ShoppingBag, label: "Orders", value: paidOrders.length, change: "Completed" },
             { icon: Heart, label: "Wishlist", value: favoritesCount, change: favoritesCount > 0 ? "Saved items" : "Add favorites" },
-            { icon: TrendingUp, label: "Spent", value: `$${totalSpent.toFixed(2)}`, change: "Total" },
+            { icon: TrendingUp, label: "Spent", value: `$${totalSpent.toFixed(2)}`, change: "Paid total" },
           ].map(({ icon: Icon, label, value, change }) => (
             <div key={label} className="p-5 rounded-2xl bg-card card-surface">
               <Icon className="h-5 w-5 text-primary mb-3" />
@@ -63,12 +67,17 @@ const Dashboard = ({ orders, favoritesCount }: { orders: OrderDTO[]; favoritesCo
             {orders.length > 0 ? (
               <div className="space-y-3">
                 {orders.map((order) => (
-                  <div key={order.id} className="flex items-center justify-between py-2 border-b border-border/50 last:border-0">
-                    <div>
+                  <div key={order.id} className="flex items-center justify-between gap-4 py-2 border-b border-border/50 last:border-0">
+                    <div className="min-w-0">
                       <p className="text-sm text-foreground tabular-nums">${Number(order.total_amount).toFixed(2)}</p>
-                      <p className="text-xs text-muted-foreground">{new Date(order.createdAt).toLocaleDateString()}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {new Date(order.createdAt).toLocaleDateString("en-US", { timeZone: "UTC" })}
+                        {order.items?.length > 0
+                          ? ` · ${order.items.map((i) => `${i.title || "Volume"} ×${i.quantity}`).join(", ")}`
+                          : ""}
+                      </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <span className={`text-xs px-2 py-1 rounded-full ${order.paymentStatus === "paid" ? "bg-green-500/10 text-green-400" : order.paymentStatus === "failed" ? "bg-red-500/10 text-red-400" : "bg-amber-500/10 text-amber-400"}`}>{order.paymentStatus === "paid" ? "Paid" : order.paymentStatus === "failed" ? "Payment failed" : "Payment pending"}</span>
                       <span className={`text-xs px-2 py-1 rounded-full ${order.status === "delivered" ? "bg-green-500/10 text-green-400" : order.status === "shipped" ? "bg-blue-500/10 text-blue-400" : "bg-primary/10 text-primary"}`}>{order.status}</span>
                     </div>
@@ -111,11 +120,12 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
   }
 
   await dbConnect();
-  const userId = (session.user as any).id;
-  const [docs, favoritesCount] = await Promise.all([
-    (Order as any).find({ userId }).sort({ createdAt: -1 }),
-    (Favorite as any).countDocuments({ userId }),
+  const userId = session.user.id;
+  const [docs, favDocs] = await Promise.all([
+    Order.find({ userId }).sort({ createdAt: -1 }),
+    Favorite.find({ userId }).populate<{ productId: unknown }>({ path: "productId", select: "_id" }),
   ]);
+  const favoritesCount = favDocs.filter((f) => f.productId != null).length;
   const orders = JSON.parse(JSON.stringify(docs));
 
   return { props: { orders, favoritesCount } };

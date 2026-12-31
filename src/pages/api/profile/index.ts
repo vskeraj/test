@@ -1,9 +1,9 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { z } from 'zod';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/pages/api/auth/[...nextauth]';
 import dbConnect from '@/lib/mongodb';
 import User from '@/models/User';
+import { requireAuth } from '@/lib/auth';
+import { methodNotAllowed } from '@/lib/apiResponse';
 
 // The User schema stores the display name as `name`.
 const profileSchema = z.object({
@@ -11,16 +11,14 @@ const profileSchema = z.object({
 });
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const session = await getServerSession(req, res, authOptions);
-  if (!session) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-  const userId = (session.user as any).id;
+  const session = await requireAuth(req, res);
+  if (!session) return;
+  const userId = session.user.id;
 
   await dbConnect();
 
   if (req.method === 'GET') {
-    const user = await (User as any).findById(userId).select('name email role');
+    const user = await User.findById(userId).select('name email role');
     if (!user) return res.status(404).json({ error: 'User not found' });
     return res.status(200).json({ name: user.name, email: user.email, role: user.role });
   }
@@ -30,14 +28,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!parsed.success) {
       return res.status(400).json({ error: 'Invalid data', issues: parsed.error.flatten().fieldErrors });
     }
-    const updated = await (User as any).findByIdAndUpdate(
+    const updated = await User.findByIdAndUpdate(
       userId,
       { name: parsed.data.name },
       { new: true }
     ).select('name email role');
+    if (!updated) return res.status(404).json({ error: 'User not found' });
     return res.status(200).json({ name: updated.name, email: updated.email, role: updated.role });
   }
 
-  res.setHeader('Allow', ['GET', 'PUT']);
-  return res.status(405).json({ error: `Method ${req.method} not allowed` });
+  return methodNotAllowed(res, ['GET', 'PUT']);
 }

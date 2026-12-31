@@ -9,7 +9,7 @@ if (!secret) {
 }
 
 export const stripe = new Stripe(secret || "sk_test_placeholder", {
-  apiVersion: "2026-05-27.dahlia",
+  apiVersion: "2026-12-16.endive",
 });
 
 export const stripeConfigured = Boolean(secret);

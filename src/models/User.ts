@@ -1,13 +1,21 @@
-import mongoose from "mongoose";
+import mongoose, { type InferSchemaType, type Model } from "mongoose";
 
-const UserSchema = new mongoose.Schema({
-  email: { type: String, required: true, unique: true },
-  password: { type: String }, // Required for credentials auth
-  name: { type: String },
-  role: { type: String, enum: ["user", "admin"], default: "user" },
-  // Password reset: SHA-256 hash of the emailed token + its expiry. Cleared on use.
-  resetTokenHash: { type: String },
-  resetTokenExpiry: { type: Date },
-}, { timestamps: true });
+const UserSchema = new mongoose.Schema(
+  {
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    password: { type: String, select: false }, // Required for credentials auth
+    name: { type: String, trim: true },
+    role: { type: String, enum: ["user", "admin"], default: "user" },
+    // Password reset: SHA-256 hash of the emailed token + its expiry. Cleared on use.
+    resetTokenHash: { type: String, select: false },
+    resetTokenExpiry: { type: Date, select: false },
+  },
+  { timestamps: true }
+);
 
-export default (mongoose.models.User as mongoose.Model<any>) || mongoose.model("User", UserSchema);
+UserSchema.index({ email: 1, resetTokenHash: 1 }, { sparse: true });
+
+export type UserDoc = InferSchemaType<typeof UserSchema>;
+
+export default (mongoose.models.User as Model<UserDoc>) ||
+  mongoose.model<UserDoc>("User", UserSchema);

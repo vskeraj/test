@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { Flame, CheckCircle } from "lucide-react";
+import { Flame, CheckCircle, Loader2, AlertTriangle } from "lucide-react";
 import { useState } from "react";
 
 const schema = z.object({
@@ -17,7 +17,16 @@ type Form = z.infer<typeof schema>;
 
 const ResetPassword = () => {
   const router = useRouter();
-  const { token, email } = router.query as { token?: string; email?: string };
+
+  // Query params are only reliable once the router has hydrated on the client.
+  // Reading them before `isReady` yields `undefined`, which previously caused a
+  // valid link to be submitted with empty token/email (no POST was ever sent).
+  const tokenParam = router.query.token;
+  const emailParam = router.query.email;
+  const token = typeof tokenParam === "string" ? tokenParam : "";
+  const email = typeof emailParam === "string" ? emailParam : "";
+  const paramsReady = router.isReady && token.length > 0 && email.length > 0;
+
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,8 +36,9 @@ const ResetPassword = () => {
 
   const onSubmit = async (data: Form) => {
     setError(null);
-    if (!token || !email) {
-      setError("This reset link is missing information. Please request a new one.");
+    // Guard: never POST without a usable token + email.
+    if (!paramsReady) {
+      setError("This reset link is invalid or incomplete. Please request a new one.");
       return;
     }
     try {
@@ -37,12 +47,72 @@ const ResetPassword = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, email, password: data.password }),
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.message || "Reset failed");
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Reset failed");
       setDone(true);
-    } catch (e: any) {
-      setError(e.message || "Something went wrong.");
+    } catch (e) {
+      // Surface a safe, generic message — never the token or password.
+      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     }
+  };
+
+  const submitDisabled = !paramsReady || isSubmitting;
+
+  const renderBody = () => {
+    if (done) {
+      return (
+        <div className="p-6 rounded-2xl bg-card card-surface text-center">
+          <CheckCircle className="h-10 w-10 text-primary mx-auto mb-3" />
+          <h2 className="font-display text-lg text-foreground mb-2">Password updated</h2>
+          <p className="text-sm text-muted-foreground mb-4">Your password has been reset. You can now sign in with your new password.</p>
+          <Link href="/login" className="inline-block w-full px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98]">
+            Go to Sign In
+          </Link>
+        </div>
+      );
+    }
+
+    // Router not hydrated yet — don't read params or allow submission.
+    if (!router.isReady) {
+      return (
+        <div className="p-6 rounded-2xl bg-card card-surface text-center" role="status" aria-live="polite">
+          <Loader2 className="h-8 w-8 text-primary mx-auto mb-3 animate-spin" />
+          <p className="text-sm text-muted-foreground">Preparing your reset link…</p>
+        </div>
+      );
+    }
+
+    // Router is ready but the link is missing its token/email.
+    if (!paramsReady) {
+      return (
+        <div className="p-6 rounded-2xl bg-card card-surface text-center">
+          <AlertTriangle className="h-10 w-10 text-destructive mx-auto mb-3" />
+          <h2 className="font-display text-lg text-foreground mb-2">Invalid reset link</h2>
+          <p className="text-sm text-muted-foreground mb-4">This reset link is invalid or incomplete. Please request a new one.</p>
+          <Link href="/forgot-password" className="text-sm text-primary hover:underline">Request a new link</Link>
+        </div>
+      );
+    }
+
+    return (
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div>
+          <input {...register("password")} type="password" placeholder="New password" className="w-full px-4 py-2.5 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50" />
+          {errors.password && <p className="text-xs text-destructive mt-1">{errors.password.message}</p>}
+        </div>
+        <div>
+          <input {...register("confirmPassword")} type="password" placeholder="Confirm new password" className="w-full px-4 py-2.5 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50" />
+          {errors.confirmPassword && <p className="text-xs text-destructive mt-1">{errors.confirmPassword.message}</p>}
+        </div>
+        {error && <p className="text-sm text-destructive text-center">{error}</p>}
+        <button type="submit" disabled={submitDisabled} className="w-full px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed">
+          {isSubmitting ? "Updating…" : "Reset password"}
+        </button>
+        <p className="text-center text-sm text-muted-foreground">
+          Need a new link? <Link href="/forgot-password" className="text-primary hover:underline">Request one</Link>
+        </p>
+      </form>
+    );
   };
 
   return (
@@ -53,35 +123,9 @@ const ResetPassword = () => {
           <div className="text-center mb-8">
             <Flame className="h-10 w-10 text-primary mx-auto mb-3" />
             <h1 className="font-display text-2xl text-foreground mb-1">Choose a new password</h1>
-            <p className="text-sm text-muted-foreground">{email ? `for ${email}` : "Set a new password for your account."}</p>
+            <p className="text-sm text-muted-foreground">{paramsReady ? `for ${email}` : "Set a new password for your account."}</p>
           </div>
-
-          {done ? (
-            <div className="p-6 rounded-2xl bg-card card-surface text-center">
-              <CheckCircle className="h-10 w-10 text-primary mx-auto mb-3" />
-              <h2 className="font-display text-lg text-foreground mb-2">Password updated</h2>
-              <p className="text-sm text-muted-foreground mb-4">You can now sign in with your new password.</p>
-              <Link href="/login" className="text-sm text-primary hover:underline">Go to Sign In</Link>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              <div>
-                <input {...register("password")} type="password" placeholder="New password" className="w-full px-4 py-2.5 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50" />
-                {errors.password && <p className="text-xs text-destructive mt-1">{errors.password.message}</p>}
-              </div>
-              <div>
-                <input {...register("confirmPassword")} type="password" placeholder="Confirm new password" className="w-full px-4 py-2.5 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50" />
-                {errors.confirmPassword && <p className="text-xs text-destructive mt-1">{errors.confirmPassword.message}</p>}
-              </div>
-              {error && <p className="text-sm text-destructive text-center">{error}</p>}
-              <button type="submit" disabled={isSubmitting} className="w-full px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98] disabled:opacity-50">
-                {isSubmitting ? "Updating..." : "Reset password"}
-              </button>
-              <p className="text-center text-sm text-muted-foreground">
-                Need a new link? <Link href="/forgot-password" className="text-primary hover:underline">Request one</Link>
-              </p>
-            </form>
-          )}
+          {renderBody()}
         </div>
       </div>
       <Footer />

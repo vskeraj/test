@@ -3,12 +3,12 @@ import Footer from "@/components/Footer";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import Link from 'next/link';
-import { useRouter } from 'next/router';
+import Link from "next/link";
+import { useRouter } from "next/router";
 import { Flame } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import OAuthButtons from "@/components/OAuthButtons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Invalid email"),
@@ -20,16 +20,25 @@ type LoginForm = z.infer<typeof loginSchema>;
 const Login = () => {
   const { signIn, user } = useAuth();
   const router = useRouter();
-  const navigate = router.push;
   const [authError, setAuthError] = useState<string | null>(null);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
   });
 
-  if (user) {
-    navigate("/dashboard");
-    return null;
-  }
+  useEffect(() => {
+    if (user) {
+      router.replace("/dashboard");
+    }
+  }, [user, router]);
+
+  const oauthErrorMessage =
+    router.query.error === "OAuthAccountNotLinked"
+      ? "An account with this email already exists. Please sign in with your password."
+      : router.query.error
+        ? "Could not sign in with that provider. Please try again."
+        : null;
+
+  if (user) return null;
 
   const onSubmit = async (data: LoginForm) => {
     setAuthError(null);
@@ -37,7 +46,7 @@ const Login = () => {
     if (error) {
       setAuthError("The lantern flickers... check your credentials.");
     } else {
-      navigate("/dashboard");
+      router.push("/dashboard");
     }
   };
 
@@ -61,7 +70,9 @@ const Login = () => {
               <input {...register("password")} type="password" placeholder="Password" className="w-full px-4 py-2.5 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50" />
               {errors.password && <p className="text-xs text-destructive mt-1">{errors.password.message}</p>}
             </div>
-            {authError && <p className="text-sm text-destructive text-center">{authError}</p>}
+            {(authError || oauthErrorMessage) && (
+              <p className="text-sm text-destructive text-center">{authError || oauthErrorMessage}</p>
+            )}
             <button type="submit" disabled={isSubmitting} className="w-full px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98] disabled:opacity-50">
               {isSubmitting ? "Signing in..." : "Sign In"}
             </button>
