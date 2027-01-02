@@ -1,12 +1,15 @@
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import BookCard from "@/components/BookCard";
+import Pagination from "@/components/Pagination";
 import { useBooks } from "@/hooks/useBooks";
 import type { BookDB } from "@/hooks/useBooks";
 import { categories } from "@/data/books";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import { Search, Loader2 } from "lucide-react";
+
+const PAGE_SIZE = 12;
 import dbConnect from "@/lib/mongodb";
 import Product from "@/models/Product";
 
@@ -17,7 +20,13 @@ const Products = ({ initialBooks }: { initialBooks: BookDB[] }) => {
       ? router.query.category
       : "All";
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const { data: books, isLoading } = useBooks(undefined, initialBooks);
+
+  // Reset to the first page whenever the filters change.
+  useEffect(() => {
+    setPage(1);
+  }, [search, activeCategory]);
 
   const setCategory = (cat: string) => {
     const nextQuery = { ...router.query };
@@ -36,6 +45,10 @@ const Products = ({ initialBooks }: { initialBooks: BookDB[] }) => {
       b.author.toLowerCase().includes(search.toLowerCase());
     return matchCat && matchSearch;
   });
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const paged = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   return (
     <div className="min-h-screen bg-background">
@@ -75,9 +88,12 @@ const Products = ({ initialBooks }: { initialBooks: BookDB[] }) => {
         {isLoading ? (
           <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 text-primary animate-spin" /></div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filtered.map((book) => (<BookCard key={book.id} book={book} />))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              {paged.map((book) => (<BookCard key={book.id} book={book} />))}
+            </div>
+            <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} className="mt-10" />
+          </>
         )}
         {!isLoading && filtered.length === 0 && (
           <div className="text-center py-20"><p className="text-muted-foreground">No volumes found. Try a different search or category.</p></div>

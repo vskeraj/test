@@ -54,9 +54,14 @@ const Header = () => {
             </Link>
           ))}
           {isAdmin && (
-            <Link href="/admin" className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${location.pathname === "/admin" ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}>
-              Admin
-            </Link>
+            <>
+              <Link href="/admin/inventory" className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${location.pathname === "/admin/inventory" ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}>
+                Inventory
+              </Link>
+              <Link href="/admin/orders" className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${location.pathname === "/admin/orders" ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}>
+                Orders
+              </Link>
+            </>
           )}
         </nav>
 
@@ -124,7 +129,12 @@ const Header = () => {
                 <>
                   <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Dashboard</Link>
                   <Link href="/chat" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Chat with Firefly</Link>
-                  {isAdmin && <Link href="/admin" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Admin</Link>}
+                  {isAdmin && (
+                    <>
+                      <Link href="/admin/inventory" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Inventory</Link>
+                      <Link href="/admin/orders" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Orders</Link>
+                    </>
+                  )}
                   <button onClick={() => { handleSignOut(); setMobileOpen(false); }} className="px-4 py-3 rounded-md text-sm font-medium text-left text-muted-foreground hover:text-foreground hover:bg-muted">Sign Out</button>
                 </>
               ) : (
