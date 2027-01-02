@@ -180,9 +180,12 @@ const AdminInventory = () => {
 
   const onSubmit = (data: BookForm) => {
     setMutationError(null);
+    // Always send the image fields (possibly empty) so removing an image on an
+    // existing book actually clears it in the database.
     const payload: ProductPayload = {
       ...data,
-      ...(imageUrl ? { imageUrl, imagePublicId: imagePublicId || undefined } : {}),
+      imageUrl,
+      imagePublicId,
     };
     if (editingId) {
       updateMutation.mutate({ id: editingId, data: payload });

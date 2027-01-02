@@ -8,7 +8,8 @@ export const productCreateSchema = z
     category: z.string().trim().min(1, "Category is required").max(100),
     description: z.string().trim().max(2000).optional(),
     coverColor: z.string().trim().max(100).optional(),
-    imageUrl: z.string().trim().url("Invalid image URL").max(500).optional(),
+    // Either a valid image URL or "" (explicitly clearing the image).
+    imageUrl: z.union([z.string().trim().url("Invalid image URL").max(500), z.literal("")]).optional(),
     imagePublicId: z.string().trim().max(200).optional(),
     stock: z.number().int().min(0, "Stock must be zero or positive").max(1000000).default(0),
     rating: z.number().finite().min(0).max(5).optional(),

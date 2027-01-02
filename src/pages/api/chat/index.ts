@@ -25,7 +25,7 @@ const chatSchema = z.object({
 });
 
 const BASE_SYSTEM_PROMPT =
-  "You are Firefly, a warm and knowledgeable librarian for the Firefly online bookstore. " +
+  "You are Pip, a warm and knowledgeable librarian for the Firefly online bookstore. " +
   "You help customers discover their next great read: recommend books, suggest authors and " +
   "genres, and chat about reading. Keep answers concise and friendly (a few sentences), and " +
   "when you recommend titles, briefly say why. Only talk about books and reading; if asked " +
@@ -63,9 +63,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return methodNotAllowed(res, ["POST"]);
   }
 
-  // Any logged-in user (customer or admin) may chat.
+  // The chatbot is exclusive to customers — admins may not use it.
   const session = await requireAuth(req, res);
   if (!session) return;
+  if (session.user.role === "admin") {
+    return res.status(403).json({ error: "The chatbot is available to customers only." });
+  }
 
   const parsed = chatSchema.safeParse(req.body);
   if (!parsed.success) {

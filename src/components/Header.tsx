@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { ShoppingCart, Heart, Search, Menu, X, Flame, User, LogOut, MessageCircle } from "lucide-react";
+import { ShoppingCart, Heart, Search, Menu, X, Flame, User, LogOut } from "lucide-react";
 import { useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
@@ -24,12 +24,17 @@ const Header = () => {
   const location = { pathname: router.pathname };
   const navigate = router.push;
   const [mobileOpen, setMobileOpen] = useState(false);
-  // Customers get an extra "Orders" link; admins use /admin/orders instead.
+  // Customers get "Orders" and the Pip chatbot ("Fiat Lux"); admins get neither
+  // (they use /admin/orders and can't access the customer chatbot).
   const navLinks = !user
     ? loggedOutLinks
     : isAdmin
       ? loggedInLinks
-      : [...loggedInLinks, { to: "/orders", label: "Orders" }];
+      : [
+          ...loggedInLinks,
+          { to: "/orders", label: "Orders" },
+          { to: "/chat", label: "Fiat Lux" },
+        ];
 
   const handleSignOut = async () => {
     await signOut();
@@ -74,11 +79,6 @@ const Header = () => {
           <Link href="/search" className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
             <Search className="h-5 w-5" />
           </Link>
-          {user && (
-            <Link href="/chat" className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-              <MessageCircle className="h-5 w-5" />
-            </Link>
-          )}
           {!isAdmin && (
             <Link href="/favorites" className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
               <Heart className="h-5 w-5" />
@@ -133,7 +133,6 @@ const Header = () => {
               {user ? (
                 <>
                   <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Dashboard</Link>
-                  <Link href="/chat" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Chat with Firefly</Link>
                   {isAdmin && (
                     <>
                       <Link href="/admin/inventory" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Inventory</Link>

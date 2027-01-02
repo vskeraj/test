@@ -14,7 +14,7 @@ interface ChatMessage {
 const GREETING: ChatMessage = {
   role: "assistant",
   content:
-    "Hi, I'm Firefly, your bookstore librarian. Tell me what you're in the mood to read and I'll suggest something.",
+    "Hi, I'm Pip, your virtual bookstore librarian. Tell me what you're in the mood to read and I'll suggest something.",
 };
 
 const ChatPage = () => {
@@ -68,8 +68,8 @@ const ChatPage = () => {
             <Bot className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <h1 className="font-display text-2xl text-foreground">Chat with Firefly</h1>
-            <p className="text-sm text-muted-foreground">Your personal book recommendation librarian.</p>
+            <h1 className="font-display text-2xl text-foreground">Not sure what to read?</h1>
+            <p className="text-sm text-muted-foreground">Chat with Pip, your personal book recommendation librarian.</p>
           </div>
         </div>
 
@@ -143,11 +143,14 @@ const ChatPage = () => {
   );
 };
 
-// Only signed-in users (customers or admins) can reach the chat.
+// The chatbot is exclusive to customers. Guests go to login; admins are sent away.
 export const getServerSideProps: GetServerSideProps = async (ctx) => {
   const session = await getServerSession(ctx.req, ctx.res, authOptions);
   if (!session) {
     return { redirect: { destination: "/login", permanent: false } };
+  }
+  if (session.user.role === "admin") {
+    return { redirect: { destination: "/admin/inventory", permanent: false } };
   }
   return { props: {} };
 };
