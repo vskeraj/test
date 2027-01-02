@@ -24,7 +24,7 @@ const Header = () => {
   const location = { pathname: router.pathname };
   const navigate = router.push;
   const [mobileOpen, setMobileOpen] = useState(false);
-  // Customers get "Orders" and the Pip chatbot ("Fiat Lux"); admins get neither
+  // Customers get "Orders" and the Pip chatbot ("Suggestions"); admins get neither
   // (they use /admin/orders and can't access the customer chatbot).
   const navLinks = !user
     ? loggedOutLinks
@@ -33,7 +33,7 @@ const Header = () => {
       : [
           ...loggedInLinks,
           { to: "/orders", label: "Orders" },
-          { to: "/chat", label: "Fiat Lux" },
+          { to: "/chat", label: "Suggestions" },
         ];
 
   const handleSignOut = async () => {
