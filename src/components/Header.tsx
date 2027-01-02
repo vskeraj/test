@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { ShoppingCart, Heart, Search, Menu, X, Flame, User, LogOut } from "lucide-react";
+import { ShoppingCart, Heart, Search, Menu, X, Flame, User, LogOut, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
@@ -64,6 +64,11 @@ const Header = () => {
           <Link href="/search" className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
             <Search className="h-5 w-5" />
           </Link>
+          {user && (
+            <Link href="/chat" className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+              <MessageCircle className="h-5 w-5" />
+            </Link>
+          )}
           {!isAdmin && (
             <Link href="/favorites" className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
               <Heart className="h-5 w-5" />
@@ -118,6 +123,7 @@ const Header = () => {
               {user ? (
                 <>
                   <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Dashboard</Link>
+                  <Link href="/chat" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Chat with Firefly</Link>
                   {isAdmin && <Link href="/admin" onClick={() => setMobileOpen(false)} className="px-4 py-3 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted">Admin</Link>}
                   <button onClick={() => { handleSignOut(); setMobileOpen(false); }} className="px-4 py-3 rounded-md text-sm font-medium text-left text-muted-foreground hover:text-foreground hover:bg-muted">Sign Out</button>
                 </>

@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import dbConnect from "@/lib/mongodb";
 import Product from "@/models/Product";
 import Order from "@/models/Order";
+import User from "@/models/User";
 import { stripe, stripeConfigured } from "@/lib/stripe";
 import { requireAuth } from "@/lib/auth";
 import { finalizePaidOrder } from "@/lib/checkout";
@@ -67,6 +68,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   await dbConnect();
 
+  // A complete delivery address and phone number are required before ordering.
+  const customer = await User.findById(userId).select("address phone");
+  const addr = customer?.address;
+  if (!addr?.city?.trim() || !addr?.road?.trim() || !addr?.houseNumber?.trim()) {
+    return res.status(400).json({
+      error: "Please add a delivery address (city, road, house number) before ordering.",
+      code: "ADDRESS_REQUIRED",
+    });
+  }
+  if (!customer?.phone?.trim()) {
+    return res.status(400).json({
+      error: "Please add a phone number before ordering.",
+      code: "PHONE_REQUIRED",
+    });
+  }
+
   const productIds = Array.from(qtyByProduct.keys());
   const products = await Product.find({ _id: { $in: productIds } });
   const productMap = new Map(products.map((p) => [p._id.toString(), p]));
@@ -121,7 +138,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             paymentIntentId: pi.id,
           });
         }
-        if (UPDATABLE_PI_STATUSES.has(pi.status) && pi.client_secret) {
+        // Only reuse an intent that is already card-only. Intents created with
+        // `automatic_payment_methods` (the old dynamic set: bank/Amazon Pay/
+        // Cash App Pay/Klarna) can't be converted to card-only, so cancel them
+        // and fall through to create a fresh card-only PaymentIntent.
+        const isCardOnly =
+          !pi.automatic_payment_methods?.enabled &&
+          pi.payment_method_types?.length === 1 &&
+          pi.payment_method_types[0] === "card";
+
+        if (UPDATABLE_PI_STATUSES.has(pi.status) && pi.client_secret && isCardOnly) {
           if (pi.amount !== amountInCents) {
             await stripe.paymentIntents.update(pi.id, { amount: amountInCents });
           }
@@ -135,6 +161,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             amount: total,
           });
         }
+
+        // Legacy/non-card-only intent — cancel it so it can't be paid, then recreate.
+        if (UPDATABLE_PI_STATUSES.has(pi.status)) {
+          await stripe.paymentIntents.cancel(pi.id).catch(() => {});
+        }
       } catch {
         // Fall through to creating a fresh PaymentIntent if the prior one cannot be reused.
       }
@@ -147,7 +178,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const paymentIntent = await stripe.paymentIntents.create({
     amount: amountInCents,
     currency: "usd",
-    automatic_payment_methods: { enabled: true },
+    // Card only — no bank/Amazon Pay/Cash App Pay/Klarna. Note: Stripe forbids
+    // combining `allowed_payment_method_types` with `automatic_payment_methods`.
+    allowed_payment_method_types: ["card"],
     metadata: { orderId: newOrderId.toString(), userId: String(userId) },
   });
 

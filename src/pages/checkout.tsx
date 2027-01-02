@@ -24,6 +24,7 @@ const Checkout = () => {
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [missingProfileField, setMissingProfileField] = useState<null | "address" | "phone">(null);
 
   const userId = (user as { id?: string } | null)?.id;
 
@@ -59,6 +60,7 @@ const Checkout = () => {
     };
 
     setError(null);
+    setMissingProfileField(null);
     fetch("/api/checkout/create-payment-intent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -68,6 +70,13 @@ const Checkout = () => {
         const data = await r.json();
         if (r.status === 409 && data.alreadyPaid && data.paymentIntentId) {
           router.replace(`/checkout/success?payment_intent=${encodeURIComponent(data.paymentIntentId)}`);
+          return null;
+        }
+        if (r.status === 400 && (data.code === "ADDRESS_REQUIRED" || data.code === "PHONE_REQUIRED")) {
+          if (active) {
+            setMissingProfileField(data.code === "PHONE_REQUIRED" ? "phone" : "address");
+            setError(data.error || "Please complete your profile before ordering.");
+          }
           return null;
         }
         if (!r.ok) throw new Error(data.error || "Could not start checkout");
@@ -110,6 +119,21 @@ const Checkout = () => {
                 Browse books
               </Link>
             </div>
+          ) : missingProfileField ? (
+            <div className="p-6 rounded-2xl bg-card card-surface text-center">
+              <p className="text-destructive text-sm mb-4">
+                {error ||
+                  (missingProfileField === "phone"
+                    ? "Please provide a phone number before ordering."
+                    : "Please provide a delivery address before ordering.")}
+              </p>
+              <Link
+                href={`/profile?${missingProfileField}=required`}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all"
+              >
+                {missingProfileField === "phone" ? "Add phone number" : "Add delivery address"}
+              </Link>
+            </div>
           ) : error ? (
             <div className="p-6 rounded-2xl bg-card card-surface text-center">
               <p className="text-destructive text-sm mb-4">{error}</p>
@@ -124,6 +148,10 @@ const Checkout = () => {
           ) : (
             <div className="p-6 rounded-2xl bg-card card-surface">
               <Elements
+                // Remount when the intent changes — <Elements> ignores a
+                // changed clientSecret after mount, which can keep a stale
+                // (non-card-only) payment form on screen.
+                key={clientSecret}
                 stripe={stripePromise}
                 options={{
                   clientSecret,

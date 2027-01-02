@@ -1,7 +1,7 @@
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Trash2, Edit2, Plus, X, Loader2, Mail, Check, MailOpen } from "lucide-react";
+import { Trash2, Edit2, Plus, X, Loader2, PackageCheck } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -21,15 +21,17 @@ const bookSchema = z.object({
 
 type BookForm = z.infer<typeof bookSchema>;
 
-interface ContactMessage {
-  _id: string;
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-  read: boolean;
+type OrderItem = { title: string; price: number; quantity: number };
+
+type AdminOrder = {
+  id: string;
+  items: OrderItem[];
+  total_amount: number;
+  paymentStatus: "unpaid" | "paid" | "failed";
+  fulfilled: boolean;
   createdAt: string;
-}
+  customer?: { email?: string; name?: string };
+};
 
 async function readApiError(res: Response, fallback: string): Promise<string> {
   try {
@@ -55,47 +57,10 @@ const AdminPanel = () => {
     },
   });
 
-  const { data: messages, isLoading: messagesLoading } = useQuery({
-    queryKey: ["admin-messages"],
-    queryFn: async () => {
-      const res = await fetch("/api/contact");
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to load messages"));
-      return (await res.json()) as ContactMessage[];
-    },
-  });
-
   const invalidateBooks = () => {
     queryClient.invalidateQueries({ queryKey: ["admin-books"] });
     queryClient.invalidateQueries({ queryKey: ["books"] });
   };
-
-  const markReadMutation = useMutation({
-    mutationFn: async ({ id, read }: { id: string; read: boolean }) => {
-      const res = await fetch(`/api/contact/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ read }),
-      });
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to update message"));
-    },
-    onSuccess: () => {
-      setMutationError(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-messages"] });
-    },
-    onError: (err: Error) => setMutationError(err.message),
-  });
-
-  const deleteMessageMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const res = await fetch(`/api/contact/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to delete message"));
-    },
-    onSuccess: () => {
-      setMutationError(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-messages"] });
-    },
-    onError: (err: Error) => setMutationError(err.message),
-  });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -145,6 +110,33 @@ const AdminPanel = () => {
     },
     onError: (err: Error) => setMutationError(err.message),
   });
+
+  const { data: orders, isLoading: ordersLoading } = useQuery({
+    queryKey: ["admin-orders"],
+    queryFn: async () => {
+      const res = await fetch("/api/orders");
+      if (!res.ok) throw new Error(await readApiError(res, "Failed to load orders"));
+      return (await res.json()) as AdminOrder[];
+    },
+  });
+
+  const fulfillMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/orders/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fulfilled: true }),
+      });
+      if (!res.ok) throw new Error(await readApiError(res, "Failed to mark order as fulfilled"));
+    },
+    onSuccess: () => {
+      setMutationError(null);
+      queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
+    },
+    onError: (err: Error) => setMutationError(err.message),
+  });
+
+  const paidOrders = orders?.filter((o) => o.paymentStatus === "paid") ?? [];
 
   const { register, handleSubmit, formState: { errors }, reset, setValue } = useForm<BookForm>({
     resolver: zodResolver(bookSchema),
@@ -263,60 +255,54 @@ const AdminPanel = () => {
           </div>
         )}
 
-        {/* Contact messages */}
         <div className="mt-12">
-          <div className="flex items-center gap-2 mb-4">
-            <Mail className="h-5 w-5 text-primary" />
-            <h2 className="font-display text-xl text-foreground">Contact Messages</h2>
-            <span className="text-xs text-muted-foreground tabular-nums">{messages?.length ?? 0}</span>
-            {messages && messages.some((m) => !m.read) && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/15 text-primary tabular-nums">{messages.filter((m) => !m.read).length} new</span>
-            )}
-          </div>
+          <h2 className="font-display text-2xl text-foreground mb-1">Orders</h2>
+          <p className="text-muted-foreground text-sm tabular-nums mb-6">{paidOrders.length} paid orders</p>
 
-          {messagesLoading ? (
+          {ordersLoading ? (
             <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 text-primary animate-spin" /></div>
-          ) : messages && messages.length > 0 ? (
-            <div className="space-y-3">
-              {messages.map((m) => (
-                <div key={m._id} className={`p-5 rounded-2xl bg-card card-surface transition-opacity ${m.read ? "opacity-60" : ""}`}>
-                  <div className="flex items-start justify-between gap-4 mb-2">
-                    <div>
-                      <p className="font-display text-sm text-foreground flex items-center gap-2">
-                        {!m.read && <span className="h-2 w-2 rounded-full bg-primary shrink-0" title="Unread" />}
-                        {m.subject}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {m.name} &lt;<a href={`mailto:${m.email}?subject=Re: ${encodeURIComponent(m.subject)}`} className="text-primary hover:underline">{m.email}</a>&gt;
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-xs text-muted-foreground whitespace-nowrap mr-1">{new Date(m.createdAt).toLocaleDateString()}</span>
-                      <button
-                        onClick={() => markReadMutation.mutate({ id: m._id, read: !m.read })}
-                        disabled={markReadMutation.isPending}
-                        title={m.read ? "Mark as unread" : "Mark as read"}
-                        className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
-                      >
-                        {m.read ? <MailOpen className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
-                      </button>
-                      <button
-                        onClick={() => deleteMessageMutation.mutate(m._id)}
-                        disabled={deleteMessageMutation.isPending}
-                        title="Delete message"
-                        className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <p className="text-sm text-muted-foreground whitespace-pre-wrap border-l-2 border-primary/40 pl-3">{m.message}</p>
-                </div>
-              ))}
-            </div>
+          ) : paidOrders.length === 0 ? (
+            <div className="rounded-2xl bg-card card-surface p-8 text-center text-sm text-muted-foreground">No paid orders yet.</div>
           ) : (
-            <div className="p-8 rounded-2xl bg-card card-surface text-center">
-              <p className="text-sm text-muted-foreground">No messages yet.</p>
+            <div className="rounded-2xl bg-card card-surface overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border/50">
+                      {["Date", "Customer", "Items", "Total", "Fulfillment"].map((h) => (
+                        <th key={h} className="px-5 py-3 text-left text-xs font-medium text-muted-foreground">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paidOrders.map((order) => (
+                      <tr key={order.id} className="border-b border-border/50 last:border-0 hover:bg-muted/30 transition-colors">
+                        <td className="px-5 py-3 text-muted-foreground tabular-nums">{new Date(order.createdAt).toLocaleDateString()}</td>
+                        <td className="px-5 py-3 text-foreground">{order.customer?.email ?? "—"}</td>
+                        <td className="px-5 py-3 text-muted-foreground">
+                          {order.items.map((i) => `${i.title} ×${i.quantity}`).join(", ")}
+                        </td>
+                        <td className="px-5 py-3 text-foreground tabular-nums">${Number(order.total_amount).toFixed(2)}</td>
+                        <td className="px-5 py-3">
+                          {order.fulfilled ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-xs">
+                              <PackageCheck className="h-3.5 w-3.5" /> Fulfilled
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => fulfillMutation.mutate(order.id)}
+                              disabled={fulfillMutation.isPending}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-display hover:bg-primary/90 transition-all disabled:opacity-50"
+                            >
+                              <PackageCheck className="h-3.5 w-3.5" /> Mark as fulfilled
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

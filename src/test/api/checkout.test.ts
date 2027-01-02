@@ -28,6 +28,24 @@ vi.mock("@/models/Order", () => ({
   },
 }));
 
+const userFindById = vi.fn();
+vi.mock("@/models/User", () => ({
+  default: {
+    findById: (...a: any[]) => userFindById(...a),
+  },
+}));
+
+// Default: the buyer has a complete delivery address + phone (required to order).
+const withAddress = () => ({
+  select: () =>
+    Promise.resolve({
+      email: "buyer@example.com",
+      name: "Buyer",
+      address: { city: "Metropolis", road: "Main St", houseNumber: "42" },
+      phone: "044123456",
+    }),
+});
+
 const stripeEventCreate = vi.fn();
 const stripeEventDeleteOne = vi.fn();
 vi.mock("@/models/StripeEvent", () => ({
@@ -76,6 +94,7 @@ const ORDER_ID = "507f1f77bcf86cd799439022";
 describe("POST /api/checkout/create-payment-intent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    userFindById.mockReturnValue(withAddress());
   });
 
   it("rejects unauthenticated requests with 401", async () => {
@@ -84,6 +103,39 @@ describe("POST /api/checkout/create-payment-intent", () => {
     const res = mockRes();
     await createIntentHandler(req, res);
     expect(res.statusCode).toBe(401);
+  });
+
+  it("rejects checkout when the buyer has no delivery address (400 ADDRESS_REQUIRED)", async () => {
+    getServerSession.mockResolvedValue({ user: { id: "user1", role: "user" } });
+    userFindById.mockReturnValue({
+      select: () => Promise.resolve({ address: { city: "", road: "", houseNumber: "" } }),
+    });
+
+    const req: any = { method: "POST", body: { items: [{ productId: BOOK_ID, quantity: 1 }] } };
+    const res = mockRes();
+    await createIntentHandler(req, res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body.code).toBe("ADDRESS_REQUIRED");
+    expect(piCreate).not.toHaveBeenCalled();
+    expect(orderCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects checkout when the buyer has no phone number (400 PHONE_REQUIRED)", async () => {
+    getServerSession.mockResolvedValue({ user: { id: "user1", role: "user" } });
+    userFindById.mockReturnValue({
+      select: () =>
+        Promise.resolve({ address: { city: "Metropolis", road: "Main St", houseNumber: "42" }, phone: "" }),
+    });
+
+    const req: any = { method: "POST", body: { items: [{ productId: BOOK_ID, quantity: 1 }] } };
+    const res = mockRes();
+    await createIntentHandler(req, res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body.code).toBe("PHONE_REQUIRED");
+    expect(piCreate).not.toHaveBeenCalled();
+    expect(orderCreate).not.toHaveBeenCalled();
   });
 
   it("rejects purchases exceeding available stock (409) without creating an order", async () => {
@@ -143,6 +195,7 @@ describe("POST /api/checkout/create-payment-intent", () => {
       status: "requires_payment_method",
       amount: 2198,
       client_secret: "cs_existing",
+      payment_method_types: ["card"],
     });
 
     const req: any = {
@@ -165,6 +218,7 @@ describe("POST /api/checkout/create-payment-intent", () => {
 describe("POST /api/stripe/webhook", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    userFindById.mockReturnValue(withAddress());
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
   });
 
@@ -252,6 +306,7 @@ describe("POST /api/stripe/webhook", () => {
 describe("GET /api/checkout/verify-payment", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    userFindById.mockReturnValue(withAddress());
   });
 
   it("returns verified: true when Stripe confirms succeeded and finalizes order", async () => {

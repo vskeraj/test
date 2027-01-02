@@ -21,8 +21,29 @@ export const productUpdateSchema = productCreateSchema
     message: "At least one updatable field is required",
   });
 
+export const addressSchema = z.object({
+  city: z.string().trim().min(1, "City is required").max(100),
+  road: z.string().trim().min(1, "Road is required").max(200),
+  houseNumber: z.string().trim().min(1, "House number is required").max(50),
+});
+
+// Kosovo mobile, local part only (the +383 prefix is fixed/implied in the UI).
+// Format: 04x xxx xxx — 9 digits starting with "04". Spaces are tolerated on
+// input and stripped; letters are rejected.
+export const normalizePhone = (value: string) => value.replace(/\s+/g, "");
+export const phoneSchema = z
+  .string()
+  .trim()
+  .refine((v) => /^04\d{7}$/.test(normalizePhone(v)), "Enter a valid number, e.g. 04x xxx xxx");
+
 export const orderStatusUpdateSchema = z
   .object({
     status: z.enum(["pending", "shipped", "delivered"]),
+  })
+  .strict();
+
+export const orderFulfillmentSchema = z
+  .object({
+    fulfilled: z.boolean(),
   })
   .strict();

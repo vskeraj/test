@@ -1,4 +1,7 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
+// Register the referenced User model so `.populate("userId")` works regardless
+// of which route loads first in dev.
+import "./User";
 
 const OrderItemSchema = new mongoose.Schema(
   {
@@ -29,6 +32,9 @@ const OrderSchema = new mongoose.Schema(
     stripePaymentIntentId: { type: String },
     inventoryDeducted: { type: Boolean, default: false },
     stockConflict: { type: Boolean, default: false },
+    // Admin fulfillment: flips false->true once an order is shipped out.
+    fulfilled: { type: Boolean, default: false },
+    fulfilledAt: { type: Date },
   },
   {
     timestamps: true,

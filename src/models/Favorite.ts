@@ -1,4 +1,9 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
+// Register referenced models so `.populate("userId" | "productId")` works no
+// matter which route loads first in dev (otherwise Mongoose throws
+// "Schema hasn't been registered for model ...").
+import "./User";
+import "./Product";
 
 const FavoriteSchema = new mongoose.Schema(
   {
