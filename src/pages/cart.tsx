@@ -8,7 +8,7 @@ import Link from 'next/link';
 
 const Cart = () => {
   const { items, updateQuantity, removeFromCart, cartTotal, clearCart } = useCart();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
 
   if (items.length === 0) {
     return (
@@ -36,8 +36,13 @@ const Cart = () => {
           <div className="lg:col-span-2 space-y-4">
             {items.map(({ book, quantity }) => (
               <div key={book.id} className="flex gap-4 p-4 rounded-2xl bg-card card-surface">
-                <Link href={`/products/${book.id}`} className={`w-20 h-24 rounded-lg bg-gradient-to-br ${book.cover_color || "from-blue-900 to-indigo-800"} shrink-0 flex items-center justify-center`}>
-                  <span className="text-xs font-display text-white/80 text-center px-2 line-clamp-2">{book.title}</span>
+                <Link href={`/products/${book.id}`} className={`relative w-20 h-24 rounded-lg overflow-hidden bg-gradient-to-br ${book.cover_color || "from-blue-900 to-indigo-800"} shrink-0 flex items-center justify-center`}>
+                  {book.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={book.imageUrl} alt={book.title} className="absolute inset-0 h-full w-full object-cover" />
+                  ) : (
+                    <span className="text-xs font-display text-white/80 text-center px-2 line-clamp-2">{book.title}</span>
+                  )}
                 </Link>
                 <div className="flex-1 min-w-0">
                   <Link href={`/products/${book.id}`} className="font-display text-sm text-foreground hover:text-primary transition-colors line-clamp-1">{book.title}</Link>
@@ -71,7 +76,11 @@ const Cart = () => {
             <div className="border-t border-border pt-4 mb-6">
               <div className="flex justify-between"><span className="font-display text-foreground">Total</span><span className="font-display text-xl text-primary tabular-nums">${(cartTotal + (cartTotal > 30 ? 0 : 4.99)).toFixed(2)}</span></div>
             </div>
-            {user ? (
+            {isAdmin ? (
+              <div className="w-full flex items-center justify-center px-6 py-3 rounded-lg bg-muted text-muted-foreground font-display text-sm cursor-not-allowed select-none">
+                Admins cannot place orders.
+              </div>
+            ) : user ? (
               <Link href="/checkout" className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98]">
                 Proceed to checkout <ArrowRight className="h-4 w-4" />
               </Link>

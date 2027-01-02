@@ -8,6 +8,8 @@ export interface BookDB {
   category: string;
   description: string | null;
   cover_color: string | null;
+  imageUrl?: string | null;
+  imagePublicId?: string | null;
   stock: number;
   rating: number | null;
   pages: number | null;

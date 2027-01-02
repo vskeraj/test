@@ -2,13 +2,19 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import BookCard from "@/components/BookCard";
 import { CartProvider } from "@/context/CartContext";
+import { AuthProvider } from "@/context/AuthContext";
 import type { BookDB } from "@/hooks/useBooks";
 
 vi.mock("next/link", () => ({
   default: ({ children, href }: any) => <a href={href}>{children}</a>,
 }));
 
-// CartProvider calls useSession; stub it so no SessionProvider/network is needed.
+// BookCard calls useRouter; stub it so no RouterContext is needed.
+vi.mock("next/router", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+// CartProvider/AuthProvider call useSession; stub it so no SessionProvider/network is needed.
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: null, status: "unauthenticated" }),
 }));
@@ -31,9 +37,11 @@ const book: BookDB = {
 describe("BookCard", () => {
   it("renders the book title, author and formatted price", () => {
     render(
-      <CartProvider>
-        <BookCard book={book} />
-      </CartProvider>
+      <AuthProvider>
+        <CartProvider>
+          <BookCard book={book} />
+        </CartProvider>
+      </AuthProvider>
     );
     // Title appears in both the cover and the heading.
     expect(screen.getAllByText("The Midnight Library").length).toBeGreaterThan(0);

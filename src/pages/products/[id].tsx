@@ -3,6 +3,7 @@ import Footer from "@/components/Footer";
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import { useBook } from "@/hooks/useBooks";
 import type { BookDB } from "@/hooks/useBooks";
 import { Heart, ShoppingCart, ArrowLeft, Star, Loader2 } from "lucide-react";
@@ -14,6 +15,7 @@ const ProductDetails = ({ initialBook }: { initialBook: BookDB }) => {
   const bookId = typeof id === "string" ? id : initialBook?.id ?? "";
   const { data: book, isLoading } = useBook(bookId, initialBook);
   const { addToCart, toggleFavorite, isFavorite } = useCart();
+  const { user, isAdmin } = useAuth();
 
   if (isLoading) {
     return (
@@ -48,9 +50,15 @@ const ProductDetails = ({ initialBook }: { initialBook: BookDB }) => {
           <ArrowLeft className="h-4 w-4" /> Back to all volumes
         </Link>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className={`relative rounded-2xl bg-gradient-to-br ${coverColor} h-80 lg:h-[500px] flex items-center justify-center card-surface`}>
+          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${coverColor} h-80 lg:h-[500px] flex items-center justify-center card-surface`}>
+            {book.imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={book.imageUrl} alt={book.title} className="absolute inset-0 h-full w-full object-cover" />
+            )}
             <div className="absolute inset-0 bg-black/20 rounded-2xl" />
-            <span className="relative text-4xl md:text-5xl font-display text-white/90 text-center px-8 leading-tight">{book.title}</span>
+            {!book.imageUrl && (
+              <span className="relative text-4xl md:text-5xl font-display text-white/90 text-center px-8 leading-tight">{book.title}</span>
+            )}
           </motion.div>
 
           <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}>
@@ -83,16 +91,33 @@ const ProductDetails = ({ initialBook }: { initialBook: BookDB }) => {
             </div>
 
             <div className="flex gap-3">
-              <button
-                onClick={() => addToCart(book)}
-                disabled={book.stock <= 0}
-                className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
-              >
-                <ShoppingCart className="h-4 w-4" /> {book.stock <= 0 ? "Out of Stock" : "Add to Cart"}
-              </button>
-              <button onClick={() => toggleFavorite(book.id)} className={`p-3 rounded-lg border transition-all active:scale-[0.98] ${isFavorite(book.id) ? "border-red-400/30 bg-red-400/10 text-red-400" : "border-border text-muted-foreground hover:text-foreground hover:border-primary/30"}`}>
-                <Heart className={`h-5 w-5 ${isFavorite(book.id) ? "fill-current" : ""}`} />
-              </button>
+              {!isAdmin && (
+                <button
+                  onClick={() => {
+                    if (!user) {
+                      router.push("/login");
+                      return;
+                    }
+                    addToCart(book);
+                    router.push("/cart");
+                  }}
+                  disabled={book.stock <= 0}
+                  className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  <ShoppingCart className="h-4 w-4" /> {book.stock <= 0 ? "Out of Stock" : "Add to Cart"}
+                </button>
+              )}
+              {!isAdmin && (
+                <button onClick={() => {
+                    if (!user) {
+                      router.push("/login");
+                      return;
+                    }
+                    toggleFavorite(book.id);
+                  }} className={`p-3 rounded-lg border transition-all active:scale-[0.98] ${isFavorite(book.id) ? "border-red-400/30 bg-red-400/10 text-red-400" : "border-border text-muted-foreground hover:text-foreground hover:border-primary/30"}`}>
+                  <Heart className={`h-5 w-5 ${isFavorite(book.id) ? "fill-current" : ""}`} />
+                </button>
+              )}
             </div>
           </motion.div>
         </div>

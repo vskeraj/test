@@ -1,12 +1,15 @@
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import Pagination from "@/components/Pagination";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Trash2, Edit2, Plus, X, Loader2, Mail, Check, MailOpen } from "lucide-react";
+import { Trash2, Edit2, Plus, X, Loader2, ImagePlus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import type { BookDB } from "@/hooks/useBooks";
+
+const PAGE_SIZE = 10;
 
 const bookSchema = z.object({
   title: z.string().trim().min(1, "Title required").max(200),
@@ -20,16 +23,7 @@ const bookSchema = z.object({
 });
 
 type BookForm = z.infer<typeof bookSchema>;
-
-interface ContactMessage {
-  _id: string;
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-  read: boolean;
-  createdAt: string;
-}
+type ProductPayload = BookForm & { imageUrl?: string; imagePublicId?: string };
 
 async function readApiError(res: Response, fallback: string): Promise<string> {
   try {
@@ -40,11 +34,60 @@ async function readApiError(res: Response, fallback: string): Promise<string> {
   }
 }
 
-const AdminPanel = () => {
+const AdminInventory = () => {
   const queryClient = useQueryClient();
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [imageUrl, setImageUrl] = useState("");
+  const [imagePublicId, setImagePublicId] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const resetImage = () => {
+    setImageUrl("");
+    setImagePublicId("");
+    setUploadError(null);
+  };
+
+  // Get a short-lived signature, then upload the file straight to Cloudinary.
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-selecting the same file
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setUploadError("Please choose an image file.");
+      return;
+    }
+    setUploadError(null);
+    setUploading(true);
+    try {
+      const sigRes = await fetch("/api/admin/upload-signature", { method: "POST" });
+      if (!sigRes.ok) throw new Error(await readApiError(sigRes, "Could not start upload"));
+      const { cloudName, apiKey, timestamp, folder, signature } = await sigRes.json();
+
+      const form = new FormData();
+      form.append("file", file);
+      form.append("api_key", apiKey);
+      form.append("timestamp", timestamp);
+      form.append("folder", folder);
+      form.append("signature", signature);
+
+      const upRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+        method: "POST",
+        body: form,
+      });
+      const data = await upRes.json();
+      if (!upRes.ok) throw new Error(data?.error?.message || "Image upload failed");
+      setImageUrl(data.secure_url);
+      setImagePublicId(data.public_id);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Image upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const { data: books, isLoading } = useQuery({
     queryKey: ["admin-books"],
@@ -55,47 +98,10 @@ const AdminPanel = () => {
     },
   });
 
-  const { data: messages, isLoading: messagesLoading } = useQuery({
-    queryKey: ["admin-messages"],
-    queryFn: async () => {
-      const res = await fetch("/api/contact");
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to load messages"));
-      return (await res.json()) as ContactMessage[];
-    },
-  });
-
   const invalidateBooks = () => {
     queryClient.invalidateQueries({ queryKey: ["admin-books"] });
     queryClient.invalidateQueries({ queryKey: ["books"] });
   };
-
-  const markReadMutation = useMutation({
-    mutationFn: async ({ id, read }: { id: string; read: boolean }) => {
-      const res = await fetch(`/api/contact/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ read }),
-      });
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to update message"));
-    },
-    onSuccess: () => {
-      setMutationError(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-messages"] });
-    },
-    onError: (err: Error) => setMutationError(err.message),
-  });
-
-  const deleteMessageMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const res = await fetch(`/api/contact/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to delete message"));
-    },
-    onSuccess: () => {
-      setMutationError(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-messages"] });
-    },
-    onError: (err: Error) => setMutationError(err.message),
-  });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -110,7 +116,7 @@ const AdminPanel = () => {
   });
 
   const createMutation = useMutation({
-    mutationFn: async (formData: BookForm) => {
+    mutationFn: async (formData: ProductPayload) => {
       const res = await fetch("/api/products", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -123,12 +129,13 @@ const AdminPanel = () => {
       invalidateBooks();
       setShowAdd(false);
       reset();
+      resetImage();
     },
     onError: (err: Error) => setMutationError(err.message),
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: BookForm }) => {
+    mutationFn: async ({ id, data }: { id: string; data: ProductPayload }) => {
       const res = await fetch(`/api/products/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -142,6 +149,7 @@ const AdminPanel = () => {
       setEditingId(null);
       setShowAdd(false);
       reset();
+      resetImage();
     },
     onError: (err: Error) => setMutationError(err.message),
   });
@@ -154,6 +162,9 @@ const AdminPanel = () => {
     setMutationError(null);
     setEditingId(book.id);
     setShowAdd(true);
+    setUploadError(null);
+    setImageUrl(book.imageUrl ?? "");
+    setImagePublicId(book.imagePublicId ?? "");
     setValue("title", book.title);
     setValue("author", book.author);
     setValue("price", Number(book.price));
@@ -162,14 +173,24 @@ const AdminPanel = () => {
     setValue("stock", book.stock);
     setValue("pages", book.pages ?? 0);
     setValue("year", book.year ?? 2024);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   const onSubmit = (data: BookForm) => {
     setMutationError(null);
+    // Always send the image fields (possibly empty) so removing an image on an
+    // existing book actually clears it in the database.
+    const payload: ProductPayload = {
+      ...data,
+      imageUrl,
+      imagePublicId,
+    };
     if (editingId) {
-      updateMutation.mutate({ id: editingId, data });
+      updateMutation.mutate({ id: editingId, data: payload });
     } else {
-      createMutation.mutate(data);
+      createMutation.mutate(payload);
     }
   };
 
@@ -177,7 +198,13 @@ const AdminPanel = () => {
     setShowAdd(false);
     setEditingId(null);
     reset();
+    resetImage();
   };
+
+  const allBooks = books ?? [];
+  const pageCount = Math.max(1, Math.ceil(allBooks.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pagedBooks = allBooks.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   return (
     <div className="min-h-screen bg-background">
@@ -185,7 +212,7 @@ const AdminPanel = () => {
       <div className="container mx-auto px-4 lg:px-8 py-12">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="font-display text-3xl text-foreground mb-1">Admin Panel</h1>
+            <h1 className="font-display text-3xl text-foreground mb-1">Inventory</h1>
             <p className="text-muted-foreground text-sm tabular-nums">{books?.length ?? 0} volumes in inventory</p>
           </div>
           <button onClick={() => showAdd ? cancelForm() : setShowAdd(true)} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-display hover:bg-primary/90 transition-all">
@@ -219,7 +246,35 @@ const AdminPanel = () => {
               <input {...register("year")} type="number" placeholder="Year" className="px-4 py-2.5 rounded-lg bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50" />
             </div>
             <textarea {...register("description")} placeholder="Description" rows={3} className="w-full mt-4 px-4 py-2.5 rounded-lg bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 resize-none" />
-            <button type="submit" disabled={createMutation.isPending || updateMutation.isPending} className="mt-4 px-6 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-display hover:bg-primary/90 transition-all disabled:opacity-50">
+
+            <div className="mt-4">
+              <label className="block text-sm font-medium text-foreground mb-2">Cover image</label>
+              <div className="flex items-center gap-4">
+                <div className="h-24 w-20 shrink-0 rounded-lg overflow-hidden bg-muted border border-border flex items-center justify-center">
+                  {imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={imageUrl} alt="Cover preview" className="h-full w-full object-cover" />
+                  ) : (
+                    <ImagePlus className="h-6 w-6 text-muted-foreground" />
+                  )}
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-background border border-border text-sm text-foreground cursor-pointer hover:border-primary/40 transition-colors w-fit">
+                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                    {uploading ? "Uploading..." : imageUrl ? "Replace image" : "Upload image"}
+                    <input type="file" accept="image/*" onChange={handleImageChange} disabled={uploading} className="hidden" />
+                  </label>
+                  {imageUrl && !uploading && (
+                    <button type="button" onClick={resetImage} className="text-xs text-muted-foreground hover:text-destructive transition-colors w-fit">
+                      Remove image
+                    </button>
+                  )}
+                  {uploadError && <p className="text-xs text-destructive">{uploadError}</p>}
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" disabled={createMutation.isPending || updateMutation.isPending || uploading} className="mt-4 px-6 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-display hover:bg-primary/90 transition-all disabled:opacity-50">
               {createMutation.isPending || updateMutation.isPending ? "Saving..." : editingId ? "Update Volume" : "Save Volume"}
             </button>
           </form>
@@ -239,9 +294,17 @@ const AdminPanel = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {books?.map((book) => (
+                  {pagedBooks.map((book) => (
                     <tr key={book.id} className="border-b border-border/50 last:border-0 hover:bg-muted/30 transition-colors">
-                      <td className="px-5 py-3 text-foreground font-medium">{book.title}</td>
+                      <td className="px-5 py-3 text-foreground font-medium">
+                        <div className="flex items-center gap-3">
+                          {book.imageUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={book.imageUrl} alt="" className="h-10 w-8 rounded object-cover shrink-0" />
+                          )}
+                          <span>{book.title}</span>
+                        </div>
+                      </td>
                       <td className="px-5 py-3 text-muted-foreground">{book.author}</td>
                       <td className="px-5 py-3"><span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">{book.category}</span></td>
                       <td className="px-5 py-3 text-foreground tabular-nums">${Number(book.price).toFixed(2)}</td>
@@ -257,70 +320,13 @@ const AdminPanel = () => {
                 </tbody>
               </table>
             </div>
+            <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} className="py-5 border-t border-border/50" />
           </div>
         )}
-
-        {/* Contact messages */}
-        <div className="mt-12">
-          <div className="flex items-center gap-2 mb-4">
-            <Mail className="h-5 w-5 text-primary" />
-            <h2 className="font-display text-xl text-foreground">Contact Messages</h2>
-            <span className="text-xs text-muted-foreground tabular-nums">{messages?.length ?? 0}</span>
-            {messages && messages.some((m) => !m.read) && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/15 text-primary tabular-nums">{messages.filter((m) => !m.read).length} new</span>
-            )}
-          </div>
-
-          {messagesLoading ? (
-            <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 text-primary animate-spin" /></div>
-          ) : messages && messages.length > 0 ? (
-            <div className="space-y-3">
-              {messages.map((m) => (
-                <div key={m._id} className={`p-5 rounded-2xl bg-card card-surface transition-opacity ${m.read ? "opacity-60" : ""}`}>
-                  <div className="flex items-start justify-between gap-4 mb-2">
-                    <div>
-                      <p className="font-display text-sm text-foreground flex items-center gap-2">
-                        {!m.read && <span className="h-2 w-2 rounded-full bg-primary shrink-0" title="Unread" />}
-                        {m.subject}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {m.name} &lt;<a href={`mailto:${m.email}?subject=Re: ${encodeURIComponent(m.subject)}`} className="text-primary hover:underline">{m.email}</a>&gt;
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-xs text-muted-foreground whitespace-nowrap mr-1">{new Date(m.createdAt).toLocaleDateString()}</span>
-                      <button
-                        onClick={() => markReadMutation.mutate({ id: m._id, read: !m.read })}
-                        disabled={markReadMutation.isPending}
-                        title={m.read ? "Mark as unread" : "Mark as read"}
-                        className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
-                      >
-                        {m.read ? <MailOpen className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
-                      </button>
-                      <button
-                        onClick={() => deleteMessageMutation.mutate(m._id)}
-                        disabled={deleteMessageMutation.isPending}
-                        title="Delete message"
-                        className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <p className="text-sm text-muted-foreground whitespace-pre-wrap border-l-2 border-primary/40 pl-3">{m.message}</p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="p-8 rounded-2xl bg-card card-surface text-center">
-              <p className="text-sm text-muted-foreground">No messages yet.</p>
-            </div>
-          )}
-        </div>
       </div>
       <Footer />
     </div>
   );
 };
 
-export default AdminPanel;
+export default AdminInventory;

@@ -8,6 +8,9 @@ const ProductSchema = new mongoose.Schema(
     price: { type: Number, required: true, min: 0 },
     category: { type: String, trim: true },
     coverColor: { type: String, trim: true },
+    // Cloudinary image: secure URL + public id (for later cleanup/replacement).
+    imageUrl: { type: String, trim: true },
+    imagePublicId: { type: String, trim: true },
     stock: { type: Number, default: 0, min: 0 },
     rating: { type: Number, min: 0, max: 5 },
     pages: { type: Number, min: 0 },
