@@ -24,7 +24,12 @@ const Header = () => {
   const location = { pathname: router.pathname };
   const navigate = router.push;
   const [mobileOpen, setMobileOpen] = useState(false);
-  const navLinks = user ? loggedInLinks : loggedOutLinks;
+  // Customers get an extra "Orders" link; admins use /admin/orders instead.
+  const navLinks = !user
+    ? loggedOutLinks
+    : isAdmin
+      ? loggedInLinks
+      : [...loggedInLinks, { to: "/orders", label: "Orders" }];
 
   const handleSignOut = async () => {
     await signOut();

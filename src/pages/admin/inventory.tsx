@@ -2,14 +2,14 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Pagination from "@/components/Pagination";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Trash2, Edit2, Plus, X, Loader2 } from "lucide-react";
+import { Trash2, Edit2, Plus, X, Loader2, ImagePlus } from "lucide-react";
 import { useState } from "react";
-
-const PAGE_SIZE = 10;
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import type { BookDB } from "@/hooks/useBooks";
+
+const PAGE_SIZE = 10;
 
 const bookSchema = z.object({
   title: z.string().trim().min(1, "Title required").max(200),
@@ -23,6 +23,7 @@ const bookSchema = z.object({
 });
 
 type BookForm = z.infer<typeof bookSchema>;
+type ProductPayload = BookForm & { imageUrl?: string; imagePublicId?: string };
 
 async function readApiError(res: Response, fallback: string): Promise<string> {
   try {
@@ -39,6 +40,54 @@ const AdminInventory = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [imageUrl, setImageUrl] = useState("");
+  const [imagePublicId, setImagePublicId] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const resetImage = () => {
+    setImageUrl("");
+    setImagePublicId("");
+    setUploadError(null);
+  };
+
+  // Get a short-lived signature, then upload the file straight to Cloudinary.
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-selecting the same file
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setUploadError("Please choose an image file.");
+      return;
+    }
+    setUploadError(null);
+    setUploading(true);
+    try {
+      const sigRes = await fetch("/api/admin/upload-signature", { method: "POST" });
+      if (!sigRes.ok) throw new Error(await readApiError(sigRes, "Could not start upload"));
+      const { cloudName, apiKey, timestamp, folder, signature } = await sigRes.json();
+
+      const form = new FormData();
+      form.append("file", file);
+      form.append("api_key", apiKey);
+      form.append("timestamp", timestamp);
+      form.append("folder", folder);
+      form.append("signature", signature);
+
+      const upRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+        method: "POST",
+        body: form,
+      });
+      const data = await upRes.json();
+      if (!upRes.ok) throw new Error(data?.error?.message || "Image upload failed");
+      setImageUrl(data.secure_url);
+      setImagePublicId(data.public_id);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Image upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const { data: books, isLoading } = useQuery({
     queryKey: ["admin-books"],
@@ -67,7 +116,7 @@ const AdminInventory = () => {
   });
 
   const createMutation = useMutation({
-    mutationFn: async (formData: BookForm) => {
+    mutationFn: async (formData: ProductPayload) => {
       const res = await fetch("/api/products", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -80,12 +129,13 @@ const AdminInventory = () => {
       invalidateBooks();
       setShowAdd(false);
       reset();
+      resetImage();
     },
     onError: (err: Error) => setMutationError(err.message),
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: BookForm }) => {
+    mutationFn: async ({ id, data }: { id: string; data: ProductPayload }) => {
       const res = await fetch(`/api/products/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -99,6 +149,7 @@ const AdminInventory = () => {
       setEditingId(null);
       setShowAdd(false);
       reset();
+      resetImage();
     },
     onError: (err: Error) => setMutationError(err.message),
   });
@@ -111,6 +162,9 @@ const AdminInventory = () => {
     setMutationError(null);
     setEditingId(book.id);
     setShowAdd(true);
+    setUploadError(null);
+    setImageUrl(book.imageUrl ?? "");
+    setImagePublicId(book.imagePublicId ?? "");
     setValue("title", book.title);
     setValue("author", book.author);
     setValue("price", Number(book.price));
@@ -126,10 +180,14 @@ const AdminInventory = () => {
 
   const onSubmit = (data: BookForm) => {
     setMutationError(null);
+    const payload: ProductPayload = {
+      ...data,
+      ...(imageUrl ? { imageUrl, imagePublicId: imagePublicId || undefined } : {}),
+    };
     if (editingId) {
-      updateMutation.mutate({ id: editingId, data });
+      updateMutation.mutate({ id: editingId, data: payload });
     } else {
-      createMutation.mutate(data);
+      createMutation.mutate(payload);
     }
   };
 
@@ -137,6 +195,7 @@ const AdminInventory = () => {
     setShowAdd(false);
     setEditingId(null);
     reset();
+    resetImage();
   };
 
   const allBooks = books ?? [];
@@ -184,7 +243,35 @@ const AdminInventory = () => {
               <input {...register("year")} type="number" placeholder="Year" className="px-4 py-2.5 rounded-lg bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50" />
             </div>
             <textarea {...register("description")} placeholder="Description" rows={3} className="w-full mt-4 px-4 py-2.5 rounded-lg bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 resize-none" />
-            <button type="submit" disabled={createMutation.isPending || updateMutation.isPending} className="mt-4 px-6 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-display hover:bg-primary/90 transition-all disabled:opacity-50">
+
+            <div className="mt-4">
+              <label className="block text-sm font-medium text-foreground mb-2">Cover image</label>
+              <div className="flex items-center gap-4">
+                <div className="h-24 w-20 shrink-0 rounded-lg overflow-hidden bg-muted border border-border flex items-center justify-center">
+                  {imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={imageUrl} alt="Cover preview" className="h-full w-full object-cover" />
+                  ) : (
+                    <ImagePlus className="h-6 w-6 text-muted-foreground" />
+                  )}
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-background border border-border text-sm text-foreground cursor-pointer hover:border-primary/40 transition-colors w-fit">
+                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                    {uploading ? "Uploading..." : imageUrl ? "Replace image" : "Upload image"}
+                    <input type="file" accept="image/*" onChange={handleImageChange} disabled={uploading} className="hidden" />
+                  </label>
+                  {imageUrl && !uploading && (
+                    <button type="button" onClick={resetImage} className="text-xs text-muted-foreground hover:text-destructive transition-colors w-fit">
+                      Remove image
+                    </button>
+                  )}
+                  {uploadError && <p className="text-xs text-destructive">{uploadError}</p>}
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" disabled={createMutation.isPending || updateMutation.isPending || uploading} className="mt-4 px-6 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-display hover:bg-primary/90 transition-all disabled:opacity-50">
               {createMutation.isPending || updateMutation.isPending ? "Saving..." : editingId ? "Update Volume" : "Save Volume"}
             </button>
           </form>
@@ -206,7 +293,15 @@ const AdminInventory = () => {
                 <tbody>
                   {pagedBooks.map((book) => (
                     <tr key={book.id} className="border-b border-border/50 last:border-0 hover:bg-muted/30 transition-colors">
-                      <td className="px-5 py-3 text-foreground font-medium">{book.title}</td>
+                      <td className="px-5 py-3 text-foreground font-medium">
+                        <div className="flex items-center gap-3">
+                          {book.imageUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={book.imageUrl} alt="" className="h-10 w-8 rounded object-cover shrink-0" />
+                          )}
+                          <span>{book.title}</span>
+                        </div>
+                      </td>
                       <td className="px-5 py-3 text-muted-foreground">{book.author}</td>
                       <td className="px-5 py-3"><span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">{book.category}</span></td>
                       <td className="px-5 py-3 text-foreground tabular-nums">${Number(book.price).toFixed(2)}</td>

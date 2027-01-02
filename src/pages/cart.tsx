@@ -36,8 +36,13 @@ const Cart = () => {
           <div className="lg:col-span-2 space-y-4">
             {items.map(({ book, quantity }) => (
               <div key={book.id} className="flex gap-4 p-4 rounded-2xl bg-card card-surface">
-                <Link href={`/products/${book.id}`} className={`w-20 h-24 rounded-lg bg-gradient-to-br ${book.cover_color || "from-blue-900 to-indigo-800"} shrink-0 flex items-center justify-center`}>
-                  <span className="text-xs font-display text-white/80 text-center px-2 line-clamp-2">{book.title}</span>
+                <Link href={`/products/${book.id}`} className={`relative w-20 h-24 rounded-lg overflow-hidden bg-gradient-to-br ${book.cover_color || "from-blue-900 to-indigo-800"} shrink-0 flex items-center justify-center`}>
+                  {book.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={book.imageUrl} alt={book.title} className="absolute inset-0 h-full w-full object-cover" />
+                  ) : (
+                    <span className="text-xs font-display text-white/80 text-center px-2 line-clamp-2">{book.title}</span>
+                  )}
                 </Link>
                 <div className="flex-1 min-w-0">
                   <Link href={`/products/${book.id}`} className="font-display text-sm text-foreground hover:text-primary transition-colors line-clamp-1">{book.title}</Link>

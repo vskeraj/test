@@ -50,9 +50,15 @@ const ProductDetails = ({ initialBook }: { initialBook: BookDB }) => {
           <ArrowLeft className="h-4 w-4" /> Back to all volumes
         </Link>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className={`relative rounded-2xl bg-gradient-to-br ${coverColor} h-80 lg:h-[500px] flex items-center justify-center card-surface`}>
+          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${coverColor} h-80 lg:h-[500px] flex items-center justify-center card-surface`}>
+            {book.imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={book.imageUrl} alt={book.title} className="absolute inset-0 h-full w-full object-cover" />
+            )}
             <div className="absolute inset-0 bg-black/20 rounded-2xl" />
-            <span className="relative text-4xl md:text-5xl font-display text-white/90 text-center px-8 leading-tight">{book.title}</span>
+            {!book.imageUrl && (
+              <span className="relative text-4xl md:text-5xl font-display text-white/90 text-center px-8 leading-tight">{book.title}</span>
+            )}
           </motion.div>
 
           <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}>
