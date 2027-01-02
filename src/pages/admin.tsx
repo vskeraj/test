@@ -162,6 +162,9 @@ const AdminPanel = () => {
     setValue("stock", book.stock);
     setValue("pages", book.pages ?? 0);
     setValue("year", book.year ?? 2024);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   const onSubmit = (data: BookForm) => {

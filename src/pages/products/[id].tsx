@@ -3,6 +3,7 @@ import Footer from "@/components/Footer";
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import { useBook } from "@/hooks/useBooks";
 import type { BookDB } from "@/hooks/useBooks";
 import { Heart, ShoppingCart, ArrowLeft, Star, Loader2 } from "lucide-react";
@@ -14,6 +15,7 @@ const ProductDetails = ({ initialBook }: { initialBook: BookDB }) => {
   const bookId = typeof id === "string" ? id : initialBook?.id ?? "";
   const { data: book, isLoading } = useBook(bookId, initialBook);
   const { addToCart, toggleFavorite, isFavorite } = useCart();
+  const { user, isAdmin } = useAuth();
 
   if (isLoading) {
     return (
@@ -83,16 +85,33 @@ const ProductDetails = ({ initialBook }: { initialBook: BookDB }) => {
             </div>
 
             <div className="flex gap-3">
-              <button
-                onClick={() => addToCart(book)}
-                disabled={book.stock <= 0}
-                className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
-              >
-                <ShoppingCart className="h-4 w-4" /> {book.stock <= 0 ? "Out of Stock" : "Add to Cart"}
-              </button>
-              <button onClick={() => toggleFavorite(book.id)} className={`p-3 rounded-lg border transition-all active:scale-[0.98] ${isFavorite(book.id) ? "border-red-400/30 bg-red-400/10 text-red-400" : "border-border text-muted-foreground hover:text-foreground hover:border-primary/30"}`}>
-                <Heart className={`h-5 w-5 ${isFavorite(book.id) ? "fill-current" : ""}`} />
-              </button>
+              {!isAdmin && (
+                <button
+                  onClick={() => {
+                    if (!user) {
+                      router.push("/login");
+                      return;
+                    }
+                    addToCart(book);
+                    router.push("/cart");
+                  }}
+                  disabled={book.stock <= 0}
+                  className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  <ShoppingCart className="h-4 w-4" /> {book.stock <= 0 ? "Out of Stock" : "Add to Cart"}
+                </button>
+              )}
+              {!isAdmin && (
+                <button onClick={() => {
+                    if (!user) {
+                      router.push("/login");
+                      return;
+                    }
+                    toggleFavorite(book.id);
+                  }} className={`p-3 rounded-lg border transition-all active:scale-[0.98] ${isFavorite(book.id) ? "border-red-400/30 bg-red-400/10 text-red-400" : "border-border text-muted-foreground hover:text-foreground hover:border-primary/30"}`}>
+                  <Heart className={`h-5 w-5 ${isFavorite(book.id) ? "fill-current" : ""}`} />
+                </button>
+              )}
             </div>
           </motion.div>
         </div>

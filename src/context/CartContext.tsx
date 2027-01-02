@@ -137,6 +137,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [favorites, userId, status, guestFavsHydrated]);
 
   const addToCart = useCallback((book: BookDB) => {
+    if (!userId) return;
     if (book.stock <= 0) return;
     setItems((prev) => {
       const existing = prev.find((i) => i.book.id === book.id);
@@ -146,7 +147,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return [...prev, { book, quantity: 1 }];
     });
-  }, []);
+  }, [userId]);
 
   const removeFromCart = useCallback((bookId: string) => {
     setItems((prev) => prev.filter((i) => i.book.id !== bookId));
@@ -166,6 +167,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const toggleFavorite = useCallback(
     (bookId: string) => {
+      if (!userId) return;
       const wasFavorite = favorites.includes(bookId);
       setFavorites((prev) =>
         wasFavorite ? prev.filter((id) => id !== bookId) : [...prev, bookId]

@@ -8,7 +8,7 @@ import Link from 'next/link';
 
 const Cart = () => {
   const { items, updateQuantity, removeFromCart, cartTotal, clearCart } = useCart();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
 
   if (items.length === 0) {
     return (
@@ -71,7 +71,11 @@ const Cart = () => {
             <div className="border-t border-border pt-4 mb-6">
               <div className="flex justify-between"><span className="font-display text-foreground">Total</span><span className="font-display text-xl text-primary tabular-nums">${(cartTotal + (cartTotal > 30 ? 0 : 4.99)).toFixed(2)}</span></div>
             </div>
-            {user ? (
+            {isAdmin ? (
+              <div className="w-full flex items-center justify-center px-6 py-3 rounded-lg bg-muted text-muted-foreground font-display text-sm cursor-not-allowed select-none">
+                Admins cannot place orders.
+              </div>
+            ) : user ? (
               <Link href="/checkout" className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-display text-sm hover:bg-primary/90 transition-all active:scale-[0.98]">
                 Proceed to checkout <ArrowRight className="h-4 w-4" />
               </Link>

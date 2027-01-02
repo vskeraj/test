@@ -6,12 +6,15 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
 
-const navLinks = [
+const loggedOutLinks = [
   { to: "/", label: "Home" },
-  { to: "/products", label: "Products" },
   { to: "/about", label: "About" },
-  { to: "/contact", label: "Contact" },
   { to: "/faq", label: "FAQ" },
+];
+
+const loggedInLinks = [
+  { to: "/products", label: "Products" },
+  { to: "/contact", label: "Contact" },
 ];
 
 const Header = () => {
@@ -21,6 +24,7 @@ const Header = () => {
   const location = { pathname: router.pathname };
   const navigate = router.push;
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navLinks = user ? loggedInLinks : loggedOutLinks;
 
   const handleSignOut = async () => {
     await signOut();
@@ -60,22 +64,26 @@ const Header = () => {
           <Link href="/search" className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
             <Search className="h-5 w-5" />
           </Link>
-          <Link href="/favorites" className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-            <Heart className="h-5 w-5" />
-            {favorites.length > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
-                {favorites.length}
-              </span>
-            )}
-          </Link>
-          <Link href="/cart" className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-            <ShoppingCart className="h-5 w-5" />
-            {cartCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
-                {cartCount}
-              </span>
-            )}
-          </Link>
+          {!isAdmin && (
+            <Link href="/favorites" className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+              <Heart className="h-5 w-5" />
+              {favorites.length > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                  {favorites.length}
+                </span>
+              )}
+            </Link>
+          )}
+          {!isAdmin && (
+            <Link href="/cart" className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+              <ShoppingCart className="h-5 w-5" />
+              {cartCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                  {cartCount}
+                </span>
+              )}
+            </Link>
+          )}
 
           {user ? (
             <div className="hidden md:flex items-center gap-1">

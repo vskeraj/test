@@ -41,6 +41,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const session = await requireAuth(req, res);
   if (!session) return;
+  if (session.user.role === "admin") {
+    return res.status(403).json({ error: "Admins cannot place orders." });
+  }
   if (!applyRateLimit(req, res, `checkout:${session.user.id}`, { limit: 20, windowMs: 10 * 60 * 1000 })) {
     return;
   }

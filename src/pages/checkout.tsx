@@ -19,7 +19,7 @@ export function pendingOrderStorageKey(userId: string) {
 
 const Checkout = () => {
   const { items } = useCart();
-  const { user, loading } = useAuth();
+  const { user, isAdmin, loading } = useAuth();
   const router = useRouter();
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
@@ -34,6 +34,10 @@ const Checkout = () => {
 
   useEffect(() => {
     if (loading) return;
+    if (isAdmin) {
+      router.replace("/");
+      return;
+    }
     if (!user || !userId) {
       router.replace("/login");
       return;
@@ -87,7 +91,7 @@ const Checkout = () => {
       active = false;
     };
     // Re-use or update the pending order if the cart contents change.
-  }, [cartKey, user, userId, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cartKey, user, userId, isAdmin, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="min-h-screen bg-background">
